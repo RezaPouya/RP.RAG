@@ -48,4 +48,4 @@ Review the implementation against the approved task, repository conventions, sec
 
 ## Context discipline
 
-Read this contract, `AGENTS.md`, the Decision Log, the task file, and only relevant entries from `docs/CONTEXT-MAP.md`. Keep `context.json` read paths narrow and relative to the repository root (for example `src/RP.Rag.Application/...`). The context builder rejects paths outside the repository and stores generated context under `Software Factory/.factory/cache/`.
+Read this contract, `AGENTS.md`, the Decision Log, the task file, and only relevant entries from `docs/CONTEXT-MAP.md`. Keep `context.json` read paths narrow and relative to the repository root (for example `src/RP.Rag.Application/...`). The context builder rejects paths outside the repository, common credential/config paths, and generated directories; it stores context under `Software Factory/.factory/cache/`. Review task text and selected source files for secrets before generating or sharing context.
