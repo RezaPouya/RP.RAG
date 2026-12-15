@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Application.Search;
+namespace RP.RAG.Application.Search;
 
 public sealed class CategoryTokenIndex
 {
@@ -87,3 +87,4 @@ public sealed class CategoryTokenIndex
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 }
+

@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Domain.Entities.Products;
+namespace RP.Rag.Domain.Entities.Products;
 
 // Sync state for a product, one row per product. Workers read this table instead of Products.
 public sealed class ProductSync
@@ -53,3 +53,4 @@ public sealed class ProductSync
         EmbeddingSyncError = null;
     }
 }
+

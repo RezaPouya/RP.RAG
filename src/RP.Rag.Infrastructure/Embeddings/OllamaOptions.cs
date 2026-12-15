@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Infrastructure.Embeddings;
+namespace RP.RAG.Infrastructure.Embeddings;
 
 public sealed class OllamaOptions
 {
@@ -10,3 +10,5 @@ public sealed class OllamaOptions
     public double Temperature { get; set; } = 0.2;
     public int RequestTimeoutSeconds { get; set; } = 120;
 }
+
+

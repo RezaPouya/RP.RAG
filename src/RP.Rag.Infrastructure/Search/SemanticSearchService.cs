@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pgvector.EntityFrameworkCore;
 using RP.Rag.Domain.Entities.Products;
@@ -256,3 +256,4 @@ public sealed class SemanticSearchService(
         Hits = []
     };
 }
+

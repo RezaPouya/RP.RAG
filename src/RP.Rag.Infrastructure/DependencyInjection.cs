@@ -1,9 +1,12 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using RP.Rag.Application.Agents;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Guardrails;
+using RP.Rag.Infrastructure.Agents;
+using RP.Rag.Infrastructure.Agents.Providers.OpenAiCompatible;
 using RP.Rag.Infrastructure.Ask;
 using RP.Rag.Infrastructure.Conversations;
 using RP.Rag.Infrastructure.Data;
@@ -12,6 +15,8 @@ using RP.Rag.Infrastructure.Layas;
 using RP.Rag.Infrastructure.Ollama;
 using RP.Rag.Infrastructure.Search;
 using RP.Rag.Infrastructure.SeedData;
+using RP.Rag.Infrastructure.Shopping;
+using RP.Rag.Application.Shopping;
 using RP.RAG.Application.Ask;
 using RP.RAG.Application.Catalog;
 using RP.RAG.Application.Embeddings;
@@ -64,6 +69,8 @@ public static class DependencyInjection
         services.AddScoped<ISemanticSearch, SemanticSearchService>();
         services.AddScoped<IHybridSearch, HybridSearchService>();
         services.AddScoped<IProductCatalogService, ProductCatalogService>();
+        services.AddScoped<IShoppingService, ShoppingService>();
+        services.AddScoped<IAgentToolExecutor, ShoppingAgentToolExecutor>();
 
         // Laya input guardrail only
         services.AddOptions<LayaOptions>()
@@ -91,16 +98,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPromptGuardrail, LayaPromptGuardrail>();
 
-        services.AddHttpClient(ServiceKeys.Laya, (sp, http) =>
-        {
-            var opts = sp.GetRequiredService<IOptions<LayaOptions>>().Value;
-            http.BaseAddress = new Uri(opts.Url.TrimEnd('/') + "/");
-            http.Timeout = TimeSpan.FromSeconds(opts.RequestTimeoutSeconds);
 
-            if (!string.IsNullOrWhiteSpace(opts.ApiKey))
-                http.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", opts.ApiKey);
-        });
 
 
         services.AddSingleton<CategoryTokenIndexCache>();
@@ -159,6 +157,33 @@ public static class DependencyInjection
 
         services.AddSingleton<PromptBuilder>();
         services.AddScoped<IConversationMemoryService, ConversationMemoryService>();
+        // Provider-neutral Agent orchestration with an OpenAI-compatible Chat Completions adapter.
+        services.AddOptions<AgentOptions>()
+            .BindConfiguration(AgentOptions.SectionName)
+            .ValidateOnStart();
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AgentOptions>, AgentOptionsValidator>();
+
+        services.AddOptions<OpenAiCompatibleOptions>()
+            .BindConfiguration(OpenAiCompatibleOptions.SectionName)
+            .Validate(o => string.IsNullOrWhiteSpace(o.BaseUrl) || Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out _), "OpenAiCompatible:BaseUrl must be an absolute URL.")
+            .Validate(o => o.TimeoutSeconds is >= 5 and <= 300, "OpenAiCompatible:TimeoutSeconds must be between 5 and 300.")
+            .Validate(o => o.MaxTokens > 0, "OpenAiCompatible:MaxTokens must be positive.")
+            .Validate(o => o.Temperature is >= 0 and <= 2, "OpenAiCompatible:Temperature must be between 0 and 2.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IAgentModel, OpenAiCompatibleAgentModel>((sp, http) =>
+        {
+            var opts = sp.GetRequiredService<IOptions<OpenAiCompatibleOptions>>().Value;
+            if (Uri.TryCreate(opts.BaseUrl, UriKind.Absolute, out var baseUri))
+                http.BaseAddress = new Uri(baseUri.ToString().TrimEnd('/') + "/");
+            http.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
+            if (!string.IsNullOrWhiteSpace(opts.ApiKey))
+                http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", opts.ApiKey);
+        });
+
+        services.AddScoped<IAgentOrchestrator, AgentOrchestrator>();
+
         services.AddScoped<IAskService, AskService>();
 
         services.AddScoped<SeedLoader>();
@@ -168,3 +193,5 @@ public static class DependencyInjection
         return services;
     }
 }
+
+

@@ -9,3 +9,5 @@ public sealed record ConversationDetails(
     IReadOnlyList<ConversationMessageDto> Messages,
     IReadOnlyList<SemanticMemoryItem>? SemanticFacts = null,
     IReadOnlyList<EpisodicMemoryItem>? Episodes = null);
+
+

@@ -11,3 +11,5 @@ public sealed record PromptGuardrailResult(
     double OutOfScopeProbability = 0,
     double RestrictedContentProbability = 0,
     double ExternalSourceProbability = 0);
+
+

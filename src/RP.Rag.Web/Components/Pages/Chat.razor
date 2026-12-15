@@ -1,5 +1,6 @@
-﻿@page "/chat/{ConversationId:guid}"
+@page "/chat/{ConversationId:guid}"
 @attribute [Authorize]
+@using Microsoft.Extensions.Logging
 @using Markdig
 @using System.Text.RegularExpressions
 @using RP.RAG.Application.Ask
@@ -8,6 +9,8 @@
 @inject RP.Rag.Application.Conversations.IConversationMemoryService ConversationService
 @inject IProductCatalogService CatalogService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject IShoppingService Shopping
+@inject ILogger<Chat> Logger
 
 <style>
     .chat-container {
@@ -152,6 +155,10 @@
                                                     }
                                                 </li>
                                             </ul>
+                                            <div class="d-flex gap-2 mt-3">
+                                                <button class="btn btn-primary btn-sm" @onclick="() => AddProductToCart(product.ProductId)" disabled="@isShoppingBusy">افزودن به سبد</button>
+                                                <button class="btn btn-outline-secondary btn-sm" @onclick="() => SaveProduct(product.ProductId)" disabled="@isShoppingBusy">♡ ذخیره</button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -163,6 +170,7 @@
         }
     </div>
 
+    @if (!string.IsNullOrWhiteSpace(shoppingMessage)) { <div class="alert alert-info py-2">@shoppingMessage <a href="/cart">مشاهده سبد خرید</a></div> }
     <div class="input-group input-group-lg">
         <input type="text" class="form-control" placeholder="Ask your question..."
                @bind="newMessage" @onkeydown="HandleKeyDown" disabled="@isSending" />
@@ -189,6 +197,9 @@
     private bool isLoading = true;
     private long lastResponseTimeMs = 0;
     private string? currentUserId;
+    private System.Security.Claims.ClaimsPrincipal? currentPrincipal;
+    private bool isShoppingBusy;
+    private string? shoppingMessage;
 
     private static readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().Build();
 
@@ -222,6 +233,7 @@
     protected override async Task OnInitializedAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentPrincipal = authState.User;
         currentUserId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
         if (string.IsNullOrEmpty(currentUserId)) { isLoading = false; return; }
@@ -245,6 +257,24 @@
         isLoading = false;
     }
 
+    private async Task AddProductToCart(int productId)
+    {
+        if (currentPrincipal is null || isShoppingBusy) return;
+        isShoppingBusy = true; shoppingMessage = null;
+        try { await Shopping.AddToCartAsync(currentPrincipal, productId); shoppingMessage = "محصول به سبد خرید اضافه شد."; }
+        catch (Exception ex) { shoppingMessage = ex.Message; }
+        finally { isShoppingBusy = false; }
+    }
+
+    private async Task SaveProduct(int productId)
+    {
+        if (currentPrincipal is null || isShoppingBusy) return;
+        isShoppingBusy = true; shoppingMessage = null;
+        try { var added = await Shopping.AddBookmarkAsync(currentPrincipal, productId); shoppingMessage = added ? "محصول به ذخیره‌ها اضافه شد." : "این محصول قبلاً ذخیره شده است."; }
+        catch (Exception ex) { shoppingMessage = ex.Message; }
+        finally { isShoppingBusy = false; }
+    }
+
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !e.ShiftKey && !isSending) await SendMessage();
@@ -262,7 +292,10 @@
 
         try
         {
-            var response = await AskService.AskAsync(currentUserId, question, topProducts: 5, conversationId: ConversationId);
+            if (currentPrincipal?.Identity?.IsAuthenticated != true)
+                throw new UnauthorizedAccessException("Authentication is required.");
+
+            var response = await AskService.AskAsync(currentPrincipal!, question, topProducts: 5, conversationId: ConversationId);
             lastResponseTimeMs = response.TookMs;
 
             messages.Add(new ChatMessageDto
@@ -277,10 +310,18 @@
         }
         catch (Exception ex)
         {
-            messages.Add(new ChatMessageDto { Role = "assistant", Content = $"Error: {ex.Message}", IsBlocked = true, BlockReason = "Error" });
+            Logger.LogError(ex, "Chat request failed for conversation {ConversationId}", ConversationId);
+            messages.Add(new ChatMessageDto
+            {
+                Role = "assistant",
+                Content = "در پردازش درخواست خطایی رخ داد. لطفاً دوباره تلاش کنید.",
+                IsBlocked = true,
+                BlockReason = "Request failed"
+            });
         }
 
         isSending = false;
         StateHasChanged();
     }
 }
+

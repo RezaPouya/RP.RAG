@@ -18,3 +18,4 @@ internal sealed class ConversationMessageDbConfiguration : IEntityTypeConfigurat
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+

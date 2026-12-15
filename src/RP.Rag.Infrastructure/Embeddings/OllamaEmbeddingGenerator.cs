@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pgvector;
 using RP.RAG.Application.Embeddings;
@@ -87,3 +87,4 @@ public sealed partial class OllamaEmbeddingGenerator : IEmbeddingGenerator
         return vectors;
     }
 }
+

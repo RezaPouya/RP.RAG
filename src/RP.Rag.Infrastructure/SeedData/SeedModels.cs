@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace RP.Rag.Infrastructure.SeedData;
 
@@ -36,3 +36,4 @@ public sealed class DocumentSeed
     [JsonPropertyName("title")] public string Title { get; set; } = "";
     [JsonPropertyName("content")] public string Content { get; set; } = "";
 }
+

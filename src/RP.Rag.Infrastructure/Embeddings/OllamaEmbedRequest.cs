@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace RP.RAG.Infrastructure.Embeddings;
 
@@ -10,3 +10,5 @@ public sealed partial class OllamaEmbeddingGenerator
         [JsonPropertyName("input")] public List<string> Input { get; set; } = new();
     }
 }
+
+

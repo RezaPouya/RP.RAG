@@ -1,4 +1,4 @@
-﻿using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Entities.Products;
 
 namespace RP.Rag.Domain.Entities;
 
@@ -9,3 +9,4 @@ public sealed class Tag
 
     public ICollection<ProductTag> ProductTags { get; set; } = new List<ProductTag>();
 }
+

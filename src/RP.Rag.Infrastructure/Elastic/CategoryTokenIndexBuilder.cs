@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RP.Rag.Infrastructure.Data;
 using RP.RAG.Application.Search;
@@ -180,3 +180,4 @@ public sealed class CategoryTokenIndexBuilder(
         }
     }
 }
+

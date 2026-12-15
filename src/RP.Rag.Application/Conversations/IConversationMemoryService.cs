@@ -1,4 +1,4 @@
-﻿using RP.Rag.Application.Conversations.Models;
+using RP.Rag.Application.Conversations.Models;
 
 namespace RP.Rag.Application.Conversations;
 
@@ -17,3 +17,4 @@ public interface IConversationMemoryService
         CancellationToken cancellationToken = default);
     Task DistillIfNeededAsync(Guid conversationId, CancellationToken cancellationToken = default);
 }
+

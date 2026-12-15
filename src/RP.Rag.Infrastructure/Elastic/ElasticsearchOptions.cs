@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Infrastructure.Elastic;
+namespace RP.RAG.Infrastructure.Elastic;
 
 public sealed class ElasticsearchOptions
 {
@@ -8,3 +8,4 @@ public sealed class ElasticsearchOptions
     public string ProductIndexName { get; set; } = "products";
     public int RequestTimeoutSeconds { get; set; } = 30;
 }
+

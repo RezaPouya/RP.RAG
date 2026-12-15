@@ -1,4 +1,4 @@
-﻿using Elastic.Clients.Elasticsearch;
+using Elastic.Clients.Elasticsearch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -357,3 +357,4 @@ public sealed class ProductElasticIndexer(
 
     private sealed record BulkIndexResult(HashSet<int> Successful, Dictionary<int, string> Failed);
 }
+

@@ -6,3 +6,5 @@ public sealed record WorkingMemory(
     IReadOnlyList<ConversationMessageDto> RecentMessages,
     IReadOnlyList<SemanticMemoryItem> SemanticFacts,
     IReadOnlyList<EpisodicMemoryItem> Episodes);
+
+

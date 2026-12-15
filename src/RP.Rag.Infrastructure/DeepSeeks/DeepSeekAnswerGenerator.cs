@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using RP.RAG.Application.Ask;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
@@ -70,3 +70,4 @@ public sealed class DeepSeekAnswerGenerator(IHttpClientFactory httpFactory, IOpt
         [JsonPropertyName("message")] public ChatMessage? Message { get; set; }
     }
 }
+

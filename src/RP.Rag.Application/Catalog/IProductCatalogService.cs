@@ -7,3 +7,5 @@ public interface IProductCatalogService
         bool onlyActive = true,
         CancellationToken ct = default);
 }
+
+

@@ -1,6 +1,8 @@
-﻿@page "/"
+@page "/"
 @attribute [Authorize]
 @inject RP.RAG.Application.Search.IHybridSearch HybridSearch
+@inject IShoppingService Shopping
+@inject AuthenticationStateProvider AuthStateProvider
 
 <h2>Hybrid Product Search</h2>
 
@@ -19,6 +21,7 @@
     </div>
 </div>
 
+@if (!string.IsNullOrWhiteSpace(actionMessage)) { <div class="alert alert-info">@actionMessage <a href="/cart">مشاهده سبد</a> · <a href="/bookmarks">ذخیره‌ها</a></div> }
 @if (searchResult is not null)
 {
     <div class="alert alert-info">
@@ -43,6 +46,10 @@
                         {
                             <div class="mt-2"><small class="text-muted">@hit.Highlight</small></div>
                         }
+                        <div class="d-flex gap-2 mt-3">
+                            <button class="btn btn-primary btn-sm" @onclick="() => AddToCart(hit.ProductId)" disabled="@(busyProductId == hit.ProductId || hit.StockCount <= 0)">افزودن به سبد</button>
+                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => Bookmark(hit.ProductId)" disabled="@(busyProductId == hit.ProductId)">♡ ذخیره</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -54,6 +61,18 @@
     private string query = "";
     private SearchResult? searchResult;
     private bool isLoading = false;
+    private int? busyProductId;
+    private string? actionMessage;
+
+    private async Task RunProductAction(int productId, Func<System.Security.Claims.ClaimsPrincipal, Task> action)
+    {
+        busyProductId = productId; actionMessage = null;
+        try { var state = await AuthStateProvider.GetAuthenticationStateAsync(); await action(state.User); actionMessage = "عملیات با موفقیت انجام شد."; }
+        catch (Exception ex) { actionMessage = ex.Message; }
+        finally { busyProductId = null; }
+    }
+    private Task AddToCart(int id) => RunProductAction(id, async user => { await Shopping.AddToCartAsync(user, id); });
+    private Task Bookmark(int id) => RunProductAction(id, async user => { await Shopping.AddBookmarkAsync(user, id); });
 
     private async Task DoSearch()
     {
@@ -68,3 +87,4 @@
         StateHasChanged();
     }
 }
+

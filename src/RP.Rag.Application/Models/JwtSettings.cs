@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Application.Models;
+namespace RP.Rag.Application.Models;
 
 public class JwtSettings
 {
@@ -7,3 +7,5 @@ public class JwtSettings
     public string Audience { get; set; } = "";
     public int ExpirationInMinutes { get; set; }
 }
+
+

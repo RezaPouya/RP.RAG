@@ -19,3 +19,5 @@ internal sealed class ConversationDbConfiguration : IEntityTypeConfiguration<Con
         entity.HasIndex(x => x.UserId); // برای سرعت بیشتر در لیست کردن گفتگوهای کاربر
     }
 }
+
+

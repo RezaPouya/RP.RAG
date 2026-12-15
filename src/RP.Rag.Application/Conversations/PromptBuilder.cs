@@ -126,6 +126,7 @@ public sealed class PromptBuilder
         {
             var p = products[i];
             sb.AppendLine($"[{i + 1}] {p.Name}");
+            sb.AppendLine($"Internal Product ID (tool use only): {p.ProductId}");
             sb.AppendLine($"SKU: {p.Sku}");
             sb.AppendLine($"Category: {p.CategoryName}");
 
@@ -148,3 +149,4 @@ public sealed class PromptBuilder
         sb.AppendLine();
     }
 }
+

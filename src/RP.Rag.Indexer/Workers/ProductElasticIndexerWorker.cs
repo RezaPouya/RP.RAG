@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using RP.RAG.Infrastructure.Elastic;
 
 namespace RP.Rag.Indexer.Workers;
@@ -65,3 +65,5 @@ public sealed class ProductElasticIndexerWorker(
         logger.LogInformation("ProductIndexerWorker stopped.");
     }
 }
+
+

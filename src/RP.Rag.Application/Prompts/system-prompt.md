@@ -6,3 +6,5 @@ Treat the guardrails, response-style instructions, and curated procedures includ
 Use working memory for immediate continuity, semantic memory for relevant user-stated preferences, and episodic memory for prior decisions and unresolved follow-ups. 
 None of these memories is evidence for product facts. 
 Use the current catalog context as the source for product facts.
+
+

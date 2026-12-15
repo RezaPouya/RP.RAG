@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Indexer.Workers;
+namespace RP.Rag.Indexer.Workers;
 
 public sealed class EmbeddingWorkerOptions
 {
@@ -10,3 +10,4 @@ public sealed class EmbeddingWorkerOptions
 
     public int MaxChunksPerBatch { get; set; } = 2000;
 }
+

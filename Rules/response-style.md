@@ -38,3 +38,5 @@ These instructions control how an allowed answer is presented. They do not repla
 - Use a Markdown table for direct product comparisons when it improves clarity.
 - Avoid repeating the same recommendation or conclusion in multiple sections.
 - Present prices exactly as supplied by the catalog; do not convert currencies or add symbols that are not present in the data.
+
+

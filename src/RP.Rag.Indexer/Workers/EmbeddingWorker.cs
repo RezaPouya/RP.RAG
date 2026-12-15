@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Pgvector;
 using RP.Rag.Domain.Entities.Products;
@@ -314,3 +314,4 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
         return value.Length <= max ? value : value[..max] + "…";
     }
 }
+

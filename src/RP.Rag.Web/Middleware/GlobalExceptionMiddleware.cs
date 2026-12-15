@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Web.Middleware;
+namespace RP.Rag.Web.Middleware;
 
 /// <summary>
 /// Global exception handling middleware for non-interactive HTTP requests.
@@ -24,3 +24,4 @@ public sealed class GlobalExceptionMiddleware(
         }
     }
 }
+

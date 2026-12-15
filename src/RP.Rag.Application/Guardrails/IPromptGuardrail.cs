@@ -6,3 +6,4 @@ public interface IPromptGuardrail
         string prompt,
         CancellationToken cancellationToken = default);
 }
+

@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace RP.RAG.Infrastructure.Elastic.Models;
 
@@ -39,3 +39,4 @@ public sealed class ProductSearchDocument
     public DateTime UpdatedAt { get; set; }
 
 }
+

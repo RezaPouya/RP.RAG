@@ -16,3 +16,4 @@ public sealed class LayaOptions
 
     public double PolicyViolationThreshold { get; set; } = 0.70;
 }
+

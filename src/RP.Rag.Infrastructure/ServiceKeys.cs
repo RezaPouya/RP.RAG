@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Infrastructure;
+namespace RP.RAG.Infrastructure;
 
 public static class ServiceKeys
 {
@@ -6,3 +6,5 @@ public static class ServiceKeys
     public const string DeepSeek = "DeepSeek";
     public const string Laya = "Laya";
 }
+
+

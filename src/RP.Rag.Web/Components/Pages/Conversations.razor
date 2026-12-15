@@ -1,4 +1,4 @@
-﻿@page "/conversations"
+@page "/conversations"
 @attribute [Authorize]
 @inject RP.Rag.Application.Conversations.IConversationMemoryService ConversationService
 @inject NavigationManager Nav
@@ -57,3 +57,4 @@ else
         return authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
     }
 }
+

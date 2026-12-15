@@ -18,3 +18,5 @@ public sealed class Conversation
 
     public ICollection<ConversationMessage> Messages { get; set; } = new List<ConversationMessage>();
 }
+
+

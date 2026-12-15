@@ -1,4 +1,4 @@
-﻿using RP.RAG.Application.Search;
+using RP.RAG.Application.Search;
 
 namespace RP.RAG.Infrastructure.Search;
 
@@ -10,3 +10,4 @@ public sealed class CategoryTokenIndexCache
 
     public void Set(CategoryTokenIndex index) => _index = index;
 }
+

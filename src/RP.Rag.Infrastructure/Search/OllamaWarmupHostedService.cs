@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RP.RAG.Application.Embeddings;
@@ -37,3 +37,4 @@ public sealed class OllamaWarmupHostedService(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
+

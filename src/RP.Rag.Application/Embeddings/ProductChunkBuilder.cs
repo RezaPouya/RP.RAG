@@ -1,4 +1,4 @@
-﻿using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Entities.Products;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -171,3 +171,4 @@ public sealed class ProductChunkBuilder
         return Convert.ToHexString(bytes);
     }
 }
+

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using RP.Rag.Domain.Entities;
 using RP.Rag.Domain.Entities.Products;
@@ -248,3 +248,4 @@ public sealed class SeedLoader(RpRagDbContext db, ILogger<SeedLoader> logger)
         return (newProducts.Count, docCount);
     }
 }
+

@@ -82,3 +82,5 @@ public sealed class OllamaAnswerGenerator : IAnswerGenerator
         [JsonPropertyName("message")] public ChatMessage? Message { get; set; }
     }
 }
+
+

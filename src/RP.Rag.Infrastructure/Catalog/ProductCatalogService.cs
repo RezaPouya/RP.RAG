@@ -35,3 +35,5 @@ public sealed class ProductCatalogService(RpRagDbContext db) : IProductCatalogSe
         return cards.ToDictionary(c => c.ProductId);
     }
 }
+
+

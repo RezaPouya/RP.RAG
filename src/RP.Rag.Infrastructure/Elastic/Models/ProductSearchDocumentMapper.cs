@@ -1,4 +1,4 @@
-﻿using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Entities.Products;
 
 namespace RP.RAG.Infrastructure.Elastic.Models;
 
@@ -31,3 +31,4 @@ public static class ProductSearchDocumentMapper
         };
     }
 }
+

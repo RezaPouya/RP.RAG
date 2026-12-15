@@ -461,3 +461,4 @@ public sealed class HybridSearchService(
         Hits = []
     };
 }
+

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Models;
@@ -41,3 +41,4 @@ public sealed class AuthService(IOptions<List<AppUser>> users)
         await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
 }
+

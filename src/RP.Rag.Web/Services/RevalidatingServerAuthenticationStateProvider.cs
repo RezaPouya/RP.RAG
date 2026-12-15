@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 
 namespace RP.Rag.Web.Services;
@@ -20,3 +20,4 @@ public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthen
         return Task.FromResult(authenticationState?.User?.Identity?.IsAuthenticated ?? false);
     }
 }
+

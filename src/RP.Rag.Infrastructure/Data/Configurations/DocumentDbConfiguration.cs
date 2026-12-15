@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities.Products;
 
@@ -24,3 +24,5 @@ internal class ProductDocumentDbConfiguration : IEntityTypeConfiguration<Product
         e.HasIndex(x => x.Type);
     }
 }
+
+

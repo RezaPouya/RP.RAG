@@ -1,9 +1,12 @@
+using System.Security.Claims;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Ask.Models;
+using RP.Rag.Application.Agents;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Application.Guardrails;
+using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Ask;
 using RP.RAG.Application.Ask;
 using RP.RAG.Application.Catalog;
@@ -17,6 +20,8 @@ public sealed class AskService(
     IHybridSearch hybrid,
     IProductCatalogService catalogService,
     IAnswerGeneratorResolver generatorResolver,
+    IAgentOrchestrator agentOrchestrator,
+    IOptions<AgentOptions> agentOptions,
     IPromptGuardrail promptGuardrail,
     IConversationMemoryService conversationMemory,
     PromptBuilder prompts,
@@ -26,21 +31,29 @@ public sealed class AskService(
     private static readonly Regex UrlPattern = new(@"(https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public async Task<AskResponse> AskAsync(
-        string userId,
+        ClaimsPrincipal user,
         string question,
         int? topProducts = null,
         Guid? conversationId = null,
         CancellationToken ct = default)
     {
-        var opts = options.Value;
-        var sw = Stopwatch.StartNew();
+        if (user.Identity?.IsAuthenticated != true)
+            throw new UnauthorizedAccessException("Authentication is required.");
 
-        question = question.Trim();
+        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(userId))
+            throw new UnauthorizedAccessException("Authenticated user id is missing.");
+
+        var opts = options.Value;
+        var useAgent = agentOptions.Value.Enabled;
+        var sw = Stopwatch.StartNew();
 
         if (string.IsNullOrWhiteSpace(question))
         {
             throw new ArgumentException("Question cannot be empty.", nameof(question));
         }
+
+        question = question.Trim();
 
         if (question.Length > opts.MaxQuestionLength)
         {
@@ -107,8 +120,10 @@ public sealed class AskService(
             .Select(id => cards[id])
             .ToList();
 
-        // 4. Handle No Results
-        if (products.Count == 0)
+        // When Agent mode is disabled, preserve the original no-results fast path.
+        // In Agent mode we still call the model with tools: a user may ask to inspect or update
+        // their cart even when catalog retrieval finds no matching products.
+        if (products.Count == 0 && !useAgent)
         {
             var noResultsCount = await conversationMemory.AddMessageAsync(
                 activeConversationId, ConversationMessageRole.Assistant, opts.NoResultsAnswer, productIds: null, cancellationToken: ct);
@@ -135,14 +150,32 @@ public sealed class AskService(
 
         var userPrompt = prompts.BuildUserPrompt(question, products, chunks, memory);
 
-        // 6. Generate Answer
-        IAnswerGenerator generator = generatorResolver.Resolve();
-        var raw = await generator.GenerateAsync(prompts.SystemPrompt, userPrompt, ct);
+        // 6. Generate answer. Agent mode receives the trusted principal separately from model input.
+        string raw;
+        string modelName;
+        if (useAgent)
+        {
+            if (products.Count == 0)
+                userPrompt = "No matching catalog products were retrieved for this question. Do not invent product results. " + userPrompt;
+
+            var execution = await agentOrchestrator.ExecuteAsync(user, prompts.SystemPrompt, userPrompt, ct);
+            raw = execution.Answer;
+            modelName = execution.ModelName;
+            logger.LogInformation("Agent completed with {ToolCalls} tool calls using model {Model}.",
+                execution.ToolCallCount, execution.ModelName);
+        }
+        else
+        {
+            IAnswerGenerator generator = generatorResolver.Resolve();
+            raw = await generator.GenerateAsync(prompts.SystemPrompt, userPrompt, ct);
+            modelName = generator.ModelName;
+        }
+
         var answer = UrlPattern.Replace(raw, "").Trim();
 
         // 7. Save Assistant Message WITH Product IDs for history reconstruction
         var conversationCount = await conversationMemory.AddMessageAsync(
-            activeConversationId, ConversationMessageRole.Assistant, answer, productIds: productIds, cancellationToken: ct);
+            activeConversationId, ConversationMessageRole.Assistant, answer, productIds: productIds.Count > 0 ? productIds : null, cancellationToken: ct);
 
         sw.Stop();
 
@@ -152,7 +185,7 @@ public sealed class AskService(
 
         logger.LogInformation(
             "Ask '{Question}': {Products} products, {Chunks} chunks, {Ms}ms, model={Model}",
-            question, products.Count, chunks.Count, sw.ElapsedMilliseconds, generator.ModelName);
+            question, products.Count, chunks.Count, sw.ElapsedMilliseconds, modelName);
 
         return new AskResponse
         {
@@ -160,7 +193,7 @@ public sealed class AskService(
             ConversationCount = conversationCount,
             Question = question,
             Answer = answer,
-            Model = generator.ModelName,
+            Model = modelName,
             TookMs = sw.ElapsedMilliseconds,
             Products = products,
             Sources = chunks
@@ -175,3 +208,4 @@ public sealed class AskService(
         };
     }
 }
+

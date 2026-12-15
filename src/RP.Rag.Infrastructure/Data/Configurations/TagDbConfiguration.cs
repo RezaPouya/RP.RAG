@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities;
 
@@ -14,3 +14,5 @@ internal class TagDbConfiguration : IEntityTypeConfiguration<Tag>
         e.HasIndex(x => x.Name).IsUnique();
     }
 }
+
+

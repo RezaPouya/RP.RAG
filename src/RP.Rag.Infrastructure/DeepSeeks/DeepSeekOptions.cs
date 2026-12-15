@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Infrastructure.DeepSeeks;
+namespace RP.Rag.Infrastructure.DeepSeeks;
 
 public sealed class DeepSeekOptions
 {
@@ -10,3 +10,4 @@ public sealed class DeepSeekOptions
     public double Temperature { get; set; } = 0.2;
     public int RequestTimeoutSeconds { get; set; } = 120;
 }
+

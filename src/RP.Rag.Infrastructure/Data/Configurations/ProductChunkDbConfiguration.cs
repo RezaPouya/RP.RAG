@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities.Products;
 
@@ -42,3 +42,5 @@ internal class ProductChunkDbConfiguration : IEntityTypeConfiguration<ProductChu
          .HasStorageParameter("ef_construction", 64);
     }
 }
+
+

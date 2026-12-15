@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
 namespace RP.Rag.Infrastructure.Data;
@@ -16,3 +16,4 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<RpR
         return new RpRagDbContext(options);
     }
 }
+

@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Domain.Entities.Products;
+namespace RP.Rag.Domain.Entities.Products;
 
 public sealed class Product
 {
@@ -31,3 +31,4 @@ public sealed class Product
         this.Sync.SetToInitialState();
     }
 }
+

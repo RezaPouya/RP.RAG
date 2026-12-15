@@ -6,3 +6,5 @@ public sealed class DataSeederWorkerOptions
 
     public int BatchSize { get; set; } = 500;
 }
+
+

@@ -1,4 +1,4 @@
-﻿using Pgvector;
+using Pgvector;
 
 namespace RP.RAG.Application.Embeddings;
 
@@ -11,3 +11,4 @@ public interface IEmbeddingGenerator
 
     Task<Vector[]> GenerateBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default);
 }
+

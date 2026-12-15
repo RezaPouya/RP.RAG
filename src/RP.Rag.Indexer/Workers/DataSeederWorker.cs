@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RP.Rag.Domain.Entities.Products;
 using RP.Rag.Infrastructure.Data;
@@ -117,3 +117,5 @@ public sealed class DataSeederWorker(IServiceScopeFactory scopeFactory, IOptions
         }
     }
 }
+
+

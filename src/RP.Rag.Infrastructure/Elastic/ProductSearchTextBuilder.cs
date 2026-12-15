@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace RP.RAG.Infrastructure.Elastic;
 
@@ -36,3 +36,4 @@ public static class ProductSearchTextBuilder
         sb.Append(label).Append(": ").AppendLine(value.Trim());
     }
 }
+

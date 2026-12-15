@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Application.Search.Models;
+namespace RP.RAG.Application.Search.Models;
 
 public sealed class SearchHit
 {
@@ -16,3 +16,5 @@ public sealed class SearchHit
     public bool IsActive { get; set; }
     public int StockCount { get; set; }
 }
+
+

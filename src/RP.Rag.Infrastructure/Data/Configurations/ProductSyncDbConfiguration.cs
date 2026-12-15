@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities.Products;
 
@@ -20,3 +20,4 @@ internal class ProductSyncDbConfiguration : IEntityTypeConfiguration<ProductSync
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
+

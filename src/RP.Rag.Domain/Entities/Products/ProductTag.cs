@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Domain.Entities.Products;
+namespace RP.Rag.Domain.Entities.Products;
 
 public sealed class ProductTag
 {
@@ -8,3 +8,4 @@ public sealed class ProductTag
     public int TagId { get; set; }
     public Tag Tag { get; set; } = null!;
 }
+

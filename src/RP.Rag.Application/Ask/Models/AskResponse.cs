@@ -18,3 +18,5 @@ public sealed class AskResponse
 
     public IReadOnlyList<AskSource> Sources { get; init; } = [];
 }
+
+

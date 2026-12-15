@@ -6,3 +6,5 @@ public sealed record ConversationMessageDto(
     string Content,
     DateTime CreatedAt,
     IReadOnlyList<int>? ProductIds = null);
+
+

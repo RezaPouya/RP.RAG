@@ -1,4 +1,4 @@
-﻿using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Entities.Products;
 
 namespace RP.Rag.Domain.Entities;
 
@@ -10,3 +10,4 @@ public sealed class ProductCategory
 
     public ICollection<Product> Products { get; set; } = new List<Product>();
 }
+

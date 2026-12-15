@@ -10,3 +10,5 @@ public sealed class AskOptions
     public bool IncludePartiallyRelevantChunks { get; set; }
     public string NoResultsAnswer { get; set; } = "I couldn't find a matching product in the catalog. Try describing what you need in a different way.";
 }
+
+

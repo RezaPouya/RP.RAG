@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Infrastructure.Elastic.Models;
+namespace RP.Rag.Infrastructure.Elastic.Models;
 
 public sealed class IndexResult
 {
@@ -9,3 +9,4 @@ public sealed class IndexResult
     public double DurationSeconds { get; init; }
     public bool IsFullReindex { get; init; }
 }
+

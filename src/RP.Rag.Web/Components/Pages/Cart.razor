@@ -1,0 +1,38 @@
+@page "/cart"
+@attribute [Authorize]
+@inject IShoppingService Shopping
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>سبد خرید</PageTitle>
+<div class="page-heading d-flex justify-content-between align-items-center mb-4">
+    <div><span class="eyebrow">خرید شما</span><h1>سبد خرید</h1><p>محصولات انتخاب‌شده را بررسی و تعدادشان را تغییر دهید.</p></div>
+    <a class="btn btn-outline-secondary" href="/">ادامه جستجو</a>
+</div>
+@if (loading) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
+else if (cart is null || cart.Items.Count == 0) { <div class="empty-state"><div class="empty-icon">🛒</div><h3>سبد خرید خالی است</h3><p>از صفحه جستجو یا گفتگو، محصولات موردنظرتان را اضافه کنید.</p><a class="btn btn-primary" href="/">مشاهده محصولات</a></div> }
+else {
+    <div class="row g-4">
+        <div class="col-lg-8">
+            @foreach (var item in cart.Items) {
+                <div class="cart-line card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
+                    <div class="product-avatar">@item.Name[..Math.Min(1,item.Name.Length)]</div>
+                    <div class="flex-grow-1"><h5>@item.Name</h5><div class="text-muted small">@item.Sku</div><div class="small mt-1">قیمت فعلی: @item.UnitPrice.ToString("N0")</div>
+                    @if(item.PriceChanged){<div class="small text-warning">قیمت نسبت به زمان افزودن تغییر کرده است (قیمت قبلی: @item.AddedUnitPrice.ToString("N0"))</div>}</div>
+                    <div class="quantity-control"><button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity - 1)" disabled="@(item.Quantity <= 1 || busy)">−</button><span>@item.Quantity</span><button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity + 1)" disabled="@(item.Quantity >= item.StockCount || busy)">+</button></div>
+                    <div class="line-total">@item.LineTotal.ToString("N0")</div>
+                    <button class="btn btn-sm btn-outline-danger" title="حذف" @onclick="() => Remove(item.ProductId)" disabled="@busy">حذف</button>
+                </div></div>
+            }
+        </div>
+        <div class="col-lg-4"><div class="summary-card card"><div class="card-body"><h4>خلاصه سبد</h4><div class="d-flex justify-content-between my-3"><span>تعداد کالا</span><strong>@cart.TotalQuantity</strong></div><div class="d-flex justify-content-between total-row"><span>جمع فعلی</span><strong>@cart.Total.ToString("N0")</strong></div><p class="text-muted small mt-3">قیمت و موجودی نهایی هنگام ثبت سفارش دوباره بررسی می‌شود. در این مرحله پرداختی انجام نمی‌شود.</p><button class="btn btn-primary w-100" disabled>ادامه به ثبت سفارش (در مرحله بعد)</button></div></div></div>
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(error)) { <div class="alert alert-warning mt-3">@error</div> }
+@code {
+    private ShoppingCartDto? cart; private bool loading=true, busy; private string? error;
+    protected override async Task OnInitializedAsync() => await Reload();
+    private async Task Reload() { var state=await AuthStateProvider.GetAuthenticationStateAsync(); cart=await Shopping.GetCartAsync(state.User); loading=false; }
+    private async Task Change(int id,int qty) { if(qty<1)return; await Run(async p=>cart=await Shopping.SetQuantityAsync(p,id,qty)); }
+    private async Task Remove(int id) => await Run(async p=>cart=await Shopping.RemoveFromCartAsync(p,id));
+    private async Task Run(Func<System.Security.Claims.ClaimsPrincipal,Task> action) { if(busy)return; busy=true; error=null; try { var s=await AuthStateProvider.GetAuthenticationStateAsync(); await action(s.User); } catch(Exception ex){error=ex.Message;} finally{busy=false;} }
+}

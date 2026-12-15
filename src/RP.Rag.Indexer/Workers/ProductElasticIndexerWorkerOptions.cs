@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Indexer.Workers;
+namespace RP.Rag.Indexer.Workers;
 
 public sealed class ProductElasticIndexerWorkerOptions
 {
@@ -6,3 +6,4 @@ public sealed class ProductElasticIndexerWorkerOptions
 
     public int PollIntervalSeconds { get; set; } = 30;
 }
+

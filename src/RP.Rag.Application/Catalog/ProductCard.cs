@@ -13,3 +13,5 @@ public sealed class ProductCard
     public bool IsActive { get; init; }
     public bool InStock => StockCount > 0;
 }
+
+

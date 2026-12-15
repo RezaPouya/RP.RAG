@@ -17,3 +17,5 @@ public interface IHybridSearch
         bool onlyActive = true,
         CancellationToken ct = default);
 }
+
+

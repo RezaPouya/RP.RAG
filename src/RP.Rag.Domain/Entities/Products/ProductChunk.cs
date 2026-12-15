@@ -1,4 +1,4 @@
-﻿using Pgvector;
+using Pgvector;
 
 namespace RP.Rag.Domain.Entities.Products;
 
@@ -33,3 +33,4 @@ public sealed class ProductChunk
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
+

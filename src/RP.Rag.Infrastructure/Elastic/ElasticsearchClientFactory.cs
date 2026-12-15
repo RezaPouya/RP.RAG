@@ -1,4 +1,4 @@
-﻿using Elastic.Clients.Elasticsearch;
+using Elastic.Clients.Elasticsearch;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -46,3 +46,4 @@ public sealed class ElasticsearchClientFactory
 
     public ElasticsearchClient Create() => _client;
 }
+

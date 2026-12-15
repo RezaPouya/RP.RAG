@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities;
 
@@ -17,3 +17,5 @@ namespace RP.Rag.Infrastructure.Data.Configurations
         }
     }
 }
+
+

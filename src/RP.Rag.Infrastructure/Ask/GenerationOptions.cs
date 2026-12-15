@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Infrastructure.Ask;
+namespace RP.RAG.Infrastructure.Ask;
 
 public sealed class GenerationOptions
 {
@@ -9,3 +9,4 @@ public sealed class GenerationOptions
     /// </summary>
     public string Provider { get; set; } = "Ollama";
 }
+

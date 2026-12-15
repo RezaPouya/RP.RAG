@@ -401,3 +401,4 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
             ReadJson<SemanticMemoryItem>(conversation.SemanticMemoryJson),
             ReadJson<EpisodicMemoryItem>(conversation.EpisodicMemoryJson));
 }
+

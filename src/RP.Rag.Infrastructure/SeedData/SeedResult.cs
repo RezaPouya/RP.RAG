@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Infrastructure.SeedData;
+namespace RP.Rag.Infrastructure.SeedData;
 
 public sealed class SeedResult
 {
@@ -7,3 +7,4 @@ public sealed class SeedResult
     public int Products { get; init; }
     public int Documents { get; init; }
 }
+

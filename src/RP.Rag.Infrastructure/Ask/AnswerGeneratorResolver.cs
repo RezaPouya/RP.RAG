@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Infrastructure.Ask;
@@ -26,3 +26,4 @@ public sealed class AnswerGeneratorResolver(
         return serviceProvider.GetRequiredKeyedService<IAnswerGenerator>(key);
     }
 }
+

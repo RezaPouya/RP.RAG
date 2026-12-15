@@ -7,3 +7,5 @@ public sealed record ConversationMemory(
     IReadOnlyList<ConversationMessageDto> RecentMessages,
     IReadOnlyList<SemanticMemoryItem>? SemanticFacts = null,
     IReadOnlyList<EpisodicMemoryItem>? Episodes = null);
+
+

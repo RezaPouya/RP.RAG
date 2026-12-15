@@ -1,4 +1,4 @@
-﻿using RP.RAG.Application.Search.Models;
+using RP.RAG.Application.Search.Models;
 
 namespace RP.RAG.Application.Search;
 
@@ -16,3 +16,5 @@ public interface ISemanticSearch
         bool onlyActive = true,
         CancellationToken ct = default);
 }
+
+

@@ -32,3 +32,34 @@ body {
     .overflow-auto::-webkit-scrollbar-thumb:hover {
         background: #a8a8a8;
     }
+
+
+
+:root { --surface:#ffffff; --page:#f5f7fb; --ink:#172033; --muted:#6b7280; --line:#e7ebf2; --brand:#315efb; }
+body { background:var(--page); color:var(--ink); font-family:Tahoma,'Segoe UI',sans-serif; }
+.navbar { box-shadow:0 3px 18px rgba(15,23,42,.12); }
+.navbar .nav-link { border-radius:.55rem; padding-inline:.85rem!important; }
+.navbar .nav-link.active,.navbar .nav-link:hover { background:rgba(255,255,255,.12); }
+main.container { max-width:1280px; padding-bottom:3rem; }
+.card { border:1px solid var(--line); border-radius:1rem; box-shadow:0 5px 18px rgba(15,23,42,.035); }
+.btn { border-radius:.65rem; }
+.page-heading h1 { font-weight:800; letter-spacing:-.04em; margin:.2rem 0; }
+.page-heading p { color:var(--muted); margin:0; }
+.eyebrow { color:var(--brand); font-size:.78rem; font-weight:700; }
+.empty-state { text-align:center; padding:4rem 1rem; background:white; border:1px dashed #cbd5e1; border-radius:1.25rem; }
+.empty-icon { font-size:3rem; color:#94a3b8; margin-bottom:1rem; }
+.cart-line .card-body { padding:1.15rem; }
+.cart-line h5 { margin:0 0 .25rem; font-weight:700; }
+.product-avatar { width:54px;height:54px;display:grid;place-items:center;border-radius:1rem;background:#eef2ff;color:#315efb;font-size:1.4rem;font-weight:800; }
+.quantity-control { display:flex;align-items:center;gap:.8rem;border:1px solid var(--line);padding:.25rem;border-radius:.75rem; }
+.quantity-control .btn { width:32px;height:32px;padding:0;font-size:1.15rem; }
+.quantity-control span { min-width:1.5rem;text-align:center;font-weight:700; }
+.line-total { font-weight:800;min-width:105px;text-align:left; }
+.summary-card { position:sticky;top:1rem; }
+.summary-card h4 { font-weight:800; }
+.total-row { border-top:1px solid var(--line);padding-top:1rem;font-size:1.05rem; }
+.total-row strong { color:var(--brand);font-size:1.3rem; }
+.product-tile h5 { font-weight:750;margin-top:.8rem; }
+.product-card { border-color:var(--line)!important; }
+footer { border-top:1px solid var(--line);color:var(--muted); }
+@media(max-width:767px){.line-total{min-width:auto}.cart-line .card-body{align-items:flex-start!important}.summary-card{position:static}}

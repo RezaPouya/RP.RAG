@@ -1,4 +1,4 @@
-﻿@using RP.Rag.Web.Services
+@using RP.Rag.Web.Services
 @inherits LayoutComponentBase
 @inject IHttpContextAccessor HttpContextAccessor
 
@@ -11,8 +11,10 @@
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto">
-                    <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All">Search</NavLink></li>
-                    <li class="nav-item"><NavLink class="nav-link" href="/conversations">My Conversations</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All">جستجوی محصولات</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/conversations">گفتگوها</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/cart">سبد خرید</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/bookmarks">ذخیره‌شده‌ها</NavLink></li>
                 </ul>
                 <AuthorizeView>
                     <Authorized>
@@ -46,3 +48,4 @@
         <div class="container">RP.RAG - @DateTime.Now.Year</div>
     </footer>
 </div>
+

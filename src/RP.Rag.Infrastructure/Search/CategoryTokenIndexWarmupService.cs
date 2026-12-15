@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RP.RAG.Infrastructure.Elastic;
@@ -33,3 +33,4 @@ public sealed class CategoryTokenIndexWarmupService(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
+

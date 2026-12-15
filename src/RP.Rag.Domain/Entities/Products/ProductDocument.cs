@@ -1,4 +1,4 @@
-﻿namespace RP.Rag.Domain.Entities.Products;
+namespace RP.Rag.Domain.Entities.Products;
 
 public sealed class ProductDocument
 {
@@ -18,3 +18,4 @@ public sealed class ProductDocument
 
     public ICollection<ProductChunk> Chunks { get; set; } = new List<ProductChunk>();
 }
+

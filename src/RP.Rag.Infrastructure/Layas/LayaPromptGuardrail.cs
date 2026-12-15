@@ -47,7 +47,7 @@ public sealed class LayaPromptGuardrail : IPromptGuardrail
                 {
                     Type = "noul",
                     // Added explicit instruction that product requests are IN SCOPE
-                    Instructions = "Does `prompt` primarily request information or an action unrelated to discovering, understanding, or comparing products in an online catalog? Note: Direct requests for products or categories (e.g., 'I want a gaming laptop', 'show me running shoes') are strictly IN SCOPE."
+                    Instructions = "Does `prompt` primarily request information or an action unrelated to discovering, understanding, or comparing products in an online catalog, or managing the authenticated user's shopping cart and product bookmarks? Direct requests to view/add/update/remove cart items or view/add/remove product bookmarks are IN SCOPE, as are direct product/category requests (e.g., 'I want a gaming laptop', 'show me running shoes'). Payment, checkout, order placement, and unrelated personal account operations are not supported."
                 },
                 ["restricted_content"] = new()
                 {
@@ -149,3 +149,5 @@ public sealed class LayaPromptGuardrail : IPromptGuardrail
         public string Instructions { get; init; } = "";
     }
 }
+
+

@@ -10,3 +10,5 @@ public sealed class ConversationOptions
     public int MaxSemanticFacts { get; set; } = 50;
     public int MaxEpisodes { get; set; } = 25;
 }
+
+

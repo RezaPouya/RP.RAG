@@ -13,3 +13,4 @@ public sealed class ConversationMessage
 
     public Conversation Conversation { get; set; } = null!;
 }
+

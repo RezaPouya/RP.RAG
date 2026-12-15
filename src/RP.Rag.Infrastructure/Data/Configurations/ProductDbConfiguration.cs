@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RP.Rag.Domain.Entities.Products;
 
@@ -32,3 +32,5 @@ internal class ProductDbConfiguration : IEntityTypeConfiguration<Product>
          .OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+

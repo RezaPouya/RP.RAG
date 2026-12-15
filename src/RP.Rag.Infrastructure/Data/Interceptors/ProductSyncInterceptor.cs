@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using RP.Rag.Domain.Entities.Products;
@@ -186,3 +186,5 @@ public sealed class ProductSyncInterceptor : SaveChangesInterceptor
         }
     }
 }
+
+

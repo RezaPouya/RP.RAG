@@ -1,4 +1,4 @@
-﻿namespace RP.RAG.Application.Search.Models;
+namespace RP.RAG.Application.Search.Models;
 
 public sealed class SearchResult
 {
@@ -8,3 +8,4 @@ public sealed class SearchResult
     public long TookMs { get; init; }
     public IReadOnlyList<SearchHit> Hits { get; init; } = [];
 }
+

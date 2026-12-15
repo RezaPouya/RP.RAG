@@ -8,3 +8,5 @@ public sealed record HybridRetrieval(
 {
     public static HybridRetrieval Empty(string query) => new(query, 0, [], []);
 }
+
+

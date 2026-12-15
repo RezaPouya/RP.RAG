@@ -1,4 +1,4 @@
-﻿using Elastic.Clients.Elasticsearch;
+using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.Analysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -131,3 +131,4 @@ public sealed class ProductIndex(
         return response.Count;
     }
 }
+
