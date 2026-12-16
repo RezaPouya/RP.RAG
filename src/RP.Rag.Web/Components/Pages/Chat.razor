@@ -156,8 +156,8 @@
                                                 </li>
                                             </ul>
                                             <div class="d-flex gap-2 mt-3">
-                                                <button class="btn btn-primary btn-sm" @onclick="() => AddProductToCart(product.ProductId)" disabled="@isShoppingBusy">افزودن به سبد</button>
-                                                <button class="btn btn-outline-secondary btn-sm" @onclick="() => SaveProduct(product.ProductId)" disabled="@isShoppingBusy">♡ ذخیره</button>
+                                                <button class="btn btn-primary btn-sm" @onclick="() => AddProductToCart(product.ProductId)" disabled="@isShoppingBusy">Add to cart</button>
+                                                <button class="btn btn-outline-secondary btn-sm" @onclick="() => SaveProduct(product.ProductId)" disabled="@isShoppingBusy">♡ Save</button>
                                             </div>
                                         </div>
                                     </div>
@@ -170,7 +170,7 @@
         }
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(shoppingMessage)) { <div class="alert alert-info py-2">@shoppingMessage <a href="/cart">مشاهده سبد خرید</a></div> }
+    @if (!string.IsNullOrWhiteSpace(shoppingMessage)) { <div class="alert alert-info py-2">@shoppingMessage <a href="/cart">View cart</a></div> }
     <div class="input-group input-group-lg">
         <input type="text" class="form-control" placeholder="Ask your question..."
                @bind="newMessage" @onkeydown="HandleKeyDown" disabled="@isSending" />
@@ -261,7 +261,7 @@
     {
         if (currentPrincipal is null || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
-        try { await Shopping.AddToCartAsync(currentPrincipal, productId); shoppingMessage = "محصول به سبد خرید اضافه شد."; }
+        try { await Shopping.AddToCartAsync(currentPrincipal, productId); shoppingMessage = "Product added to cart."; }
         catch (Exception ex) { shoppingMessage = ex.Message; }
         finally { isShoppingBusy = false; }
     }
@@ -270,7 +270,7 @@
     {
         if (currentPrincipal is null || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
-        try { var added = await Shopping.AddBookmarkAsync(currentPrincipal, productId); shoppingMessage = added ? "محصول به ذخیره‌ها اضافه شد." : "این محصول قبلاً ذخیره شده است."; }
+        try { var added = await Shopping.AddBookmarkAsync(currentPrincipal, productId); shoppingMessage = added ? "Product saved to bookmarks." : "This product is already bookmarked."; }
         catch (Exception ex) { shoppingMessage = ex.Message; }
         finally { isShoppingBusy = false; }
     }
@@ -314,7 +314,7 @@
             messages.Add(new ChatMessageDto
             {
                 Role = "assistant",
-                Content = "در پردازش درخواست خطایی رخ داد. لطفاً دوباره تلاش کنید.",
+                Content = "Something went wrong while processing the request. Please try again.",
                 IsBlocked = true,
                 BlockReason = "Request failed"
             });

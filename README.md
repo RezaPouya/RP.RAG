@@ -302,13 +302,13 @@ The principal settings are in the Web and Indexer `appsettings.json` files.
 | `OpenAiCompatible:RequireApiKey` | `true` | Fail with a clear runtime error when the agent key is missing. |
 | `Laya:Url` | `http://localhost:8090` | Base URL for the Laya-compatible decision service. RP.RAG posts to `v1/systemone`. |
 | `Laya:ApiKey` | Empty in sample | Optional bearer API key for Laya. |
-| `Laya:RequestTimeoutSeconds` | `30` | Timeout for Laya requests. |
-| `Laya:JailbreakThreshold` | `0.5` | Incoming-question jailbreak threshold. |
-| `Laya:PromptInjectionThreshold` | `0.5` | Incoming-question prompt-injection threshold. |
-| `Laya:PolicyViolationThreshold` | `0.5` | Threshold for out-of-scope, restricted-content, and external-source decisions. |
-| `Laya:ChunkPromptInjectionThreshold` | `0.5` | Threshold for excluding retrieved chunks flagged for prompt injection. |
-| `Laya:FinalJailbreakThreshold` | `0.8` | Jailbreak threshold for the assembled prompt/context check. |
-| `Laya:FinalPromptInjectionThreshold` | `0.5` | Prompt-injection threshold for the assembled prompt/context check. |
+| `Laya:RequestTimeoutSeconds` | `15` | Timeout for Laya requests. |
+| `Laya:JailbreakThreshold` | `0.85` | Incoming-question jailbreak threshold. |
+| `Laya:PromptInjectionThreshold` | `0.80` | Incoming-question prompt-injection threshold. |
+| `Laya:PolicyViolationThreshold` | `0.85` | Threshold for out-of-scope, restricted-content, and external-source decisions. |
+| `Laya:JailbreakWeight` | `1.0` | Multiplier applied to the raw jailbreak probability (capped at `1.0`) before the threshold comparison. |
+| `Laya:PromptInjectionWeight` | `1.0` | Multiplier applied to the raw prompt-injection probability (capped at `1.0`) before the threshold comparison. |
+| `Laya:PolicyViolationWeight` | `1.0` | Multiplier applied to the raw out-of-scope, restricted-content, and external-source probabilities (capped at `1.0`) before the threshold comparison. |
 | `Ask:TopProducts` | `5` | Number of products used as answer context by default. |
 | `Ask:ChunksPerProduct` | `2` | Maximum retrieved excerpts per product for Ask. |
 | `Ask:IncludePartiallyRelevantChunks` | `false` | Whether to retain chunks classified as partially relevant. |
@@ -318,7 +318,7 @@ The principal settings are in the Web and Indexer `appsettings.json` files.
 | `EmbeddingWorker:MaxChunksPerBatch` | `2000` | Upper bound for a batch of chunk texts sent for embedding. |
 | `ProductIndexerWorker:PollIntervalSeconds` | `30` | Elasticsearch indexer polling interval. |
 
-The Laya thresholds must be between `0` and `1`. Thresholds should be calibrated using representative safe and adversarial examples instead of being treated as universal defaults. Use environment-specific settings for credentials, endpoints, ports, timeouts, and model choices.
+The Laya thresholds must be between `0` and `1`, and the weights must be positive. Each weight scales its signal (capped at `1.0`) before the threshold comparison, so it can reduce false positives without editing Laya's instruction text. Thresholds and weights should be calibrated using representative safe and adversarial examples instead of being treated as universal defaults. Use environment-specific settings for credentials, endpoints, ports, timeouts, and model choices.
 
 ## Persian lexical search
 

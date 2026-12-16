@@ -60,26 +60,28 @@ RP.RAG پرسش اصلی و متن هر قطعهٔ بازیابی‌شده را 
 تنظیمات در بخش `Laya` فایل `appsettings.json` قرار دارند:
 
 ```json
-"Laya": {
-  "Url": "http://localhost:8090",
-  "ApiKey": "",
-  "RequestTimeoutSeconds": 90,
-  "JailbreakThreshold": 0.8,
-  "PromptInjectionThreshold": 0.5,
-  "ChunkPromptInjectionThreshold": 0.5,
-  "FinalJailbreakThreshold": 0.8,
-  "FinalPromptInjectionThreshold": 0.5
-}
+  "Laya": {
+    "Url": "http://localhost:8090",
+    "ApiKey": "",
+    "RequestTimeoutSeconds": 15,
+    "JailbreakThreshold": 0.85,
+    "PromptInjectionThreshold": 0.8,
+    "PolicyViolationThreshold": 0.85,
+    "JailbreakWeight": 1.0,
+    "PromptInjectionWeight": 1.0,
+    "PolicyViolationWeight": 1.0
+  }
 ```
 
 - `Url`: نشانی پایهٔ سرویس Laya؛ مسیر `/v1/systemone` به آن افزوده می‌شود.
 - `ApiKey`: در صورت نیاز سرویس، کلید دسترسی Bearer؛ اگر احراز هویت فعال نیست خالی بماند.
 - `RequestTimeoutSeconds`: بیشترین زمان انتظار برای پاسخ Laya.
-- `JailbreakThreshold` و `PromptInjectionThreshold`: آستانه‌های بررسی سیاست پرسش. آستانهٔ jailbreak روی `0.8` تنظیم شده تا درخواست‌های معمول با غلط املایی یا نگارش غیرمعمول کمتر مثبت کاذب شوند؛ آن را با نمونه‌های واقعی سرویس خود ارزیابی کنید.
-- `ChunkPromptInjectionThreshold`: با تصمیم چندگزینه‌ای فعلی، خروجی تزریق دودویی است؛ مقدار پیش‌فرض `0.5` یعنی تصمیم `prompt_injection` حذف شود.
-- `FinalJailbreakThreshold` و `FinalPromptInjectionThreshold`: آستانه‌های مرحلهٔ ۳.
+- `JailbreakThreshold`، `PromptInjectionThreshold` و `PolicyViolationThreshold`: آستانه‌های بررسی سیاست پرسش. آستانه‌ی jailbreak روی `0.85` تنظیم شده تا درخواست‌های معمول کمتر مثبت کاذب شوند؛ آن‌ها را با نمونه‌های واقعی سرویس خود ارزیابی کنید.
+- `JailbreakWeight`: ضریبی که پیش از مقایسه به احتمال خام jailbreak اعمال می‌شود (نتیجه حداکثر `1.0`). پیش‌فرض `1.0`.
+- `PromptInjectionWeight`: ضریب اعمال‌شده به احتمال خام prompt_injection پیش از مقایسه. پیش‌فرض `1.0`.
+- `PolicyViolationWeight`: ضریب مشترک احتمال‌های out_of_scope، restricted_content و external_source پیش از مقایسه. پیش‌فرض `1.0`.
 
-احتمال‌ها بین صفر و یک هستند. آستانه‌های مرحلهٔ ۳ با چند نمونهٔ زندهٔ عادی و حمله برای سرویس محلی تنظیم شده‌اند؛ پیش از استقرار، آن‌ها را با checkpoint و مجموعهٔ دادهٔ محیط خود دوباره کالیبره کنید. این مقادیر تضمین امنیت نیستند.
+احتمال‌ها بین صفر و یک هستند. آستانه‌های مرحلهٔ ۳ با چند نمونهٔ زندهٔ عادی و حمله برای سرویس محلی تنظیم شده‌اند؛ پیش از استقرار، آن‌ها را با checkpoint و مجموعهٔ دادهٔ محیط خود دوباره کالیبره کنید. این مقادیر تضمین امنیت نیستند. وزن‌ها باید بزرگ‌تر از صفر باشند.
 
 ## رفتار در صورت خطا
 

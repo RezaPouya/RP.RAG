@@ -21,7 +21,7 @@
     </div>
 </div>
 
-@if (!string.IsNullOrWhiteSpace(actionMessage)) { <div class="alert alert-info">@actionMessage <a href="/cart">مشاهده سبد</a> · <a href="/bookmarks">ذخیره‌ها</a></div> }
+@if (!string.IsNullOrWhiteSpace(actionMessage)) { <div class="alert alert-info">@actionMessage <a href="/cart">View cart</a> · <a href="/bookmarks">Bookmarks</a></div> }
 @if (searchResult is not null)
 {
     <div class="alert alert-info">
@@ -47,8 +47,8 @@
                             <div class="mt-2"><small class="text-muted">@hit.Highlight</small></div>
                         }
                         <div class="d-flex gap-2 mt-3">
-                            <button class="btn btn-primary btn-sm" @onclick="() => AddToCart(hit.ProductId)" disabled="@(busyProductId == hit.ProductId || hit.StockCount <= 0)">افزودن به سبد</button>
-                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => Bookmark(hit.ProductId)" disabled="@(busyProductId == hit.ProductId)">♡ ذخیره</button>
+                            <button class="btn btn-primary btn-sm" @onclick="() => AddToCart(hit.ProductId)" disabled="@(busyProductId == hit.ProductId || hit.StockCount <= 0)">Add to cart</button>
+                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => Bookmark(hit.ProductId)" disabled="@(busyProductId == hit.ProductId)">♡ Save</button>
                         </div>
                     </div>
                 </div>
@@ -67,7 +67,7 @@
     private async Task RunProductAction(int productId, Func<System.Security.Claims.ClaimsPrincipal, Task> action)
     {
         busyProductId = productId; actionMessage = null;
-        try { var state = await AuthStateProvider.GetAuthenticationStateAsync(); await action(state.User); actionMessage = "عملیات با موفقیت انجام شد."; }
+        try { var state = await AuthStateProvider.GetAuthenticationStateAsync(); await action(state.User); actionMessage = "Action completed successfully."; }
         catch (Exception ex) { actionMessage = ex.Message; }
         finally { busyProductId = null; }
     }
