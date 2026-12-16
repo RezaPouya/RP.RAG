@@ -1,4 +1,4 @@
-﻿# Task: <short title>
+# Task: <short title>
 
 - **ID:** <TASK-ID>
 - **Status:** DRAFT

@@ -16,7 +16,7 @@ The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, 
 - **Database-backed product cards and source references:** product facts are loaded from PostgreSQL rather than being invented by the language model.
 - **Background indexing and embedding workers** that track changes and retry failed processing.
 - **Laya guardrails at three stages:** incoming-question assessment, retrieved-chunk relevance/injection assessment, and a final assembled-prompt check before the LLM call.
-- **Separate Markdown policies** for assistant boundaries (`Rules/guardrails.md`) and response presentation (`Rules/response-style.md`).
+- **Separate Markdown policies** for assistant boundaries (`Software Factory/Software Factory/Software Factory/Rules/guardrails.md`) and response presentation (`Software Factory/Software Factory/Software Factory/Rules/response-style.md`).
 - **Seed data and labeled search queries** for repeatable local experiments.
 
 ## Architecture
@@ -74,8 +74,8 @@ flowchart TD
 | `RP.Rag.Infrastructure` | EF Core/PostgreSQL persistence, pgvector queries, Elasticsearch integration, embedding/generation clients, Laya integrations, and seed loading. |
 | `RP.Rag.Indexer` | Background workers that load seed data, synchronize product content to Elasticsearch, and create/update embeddings. |
 | `RP.Rag.Api` | HTTP endpoints for lexical, semantic, hybrid search, and RAG-based question answering. |
-| `Rules/guardrails.md` | Assistant scope, grounding requirements, untrusted-content boundaries, and policy boundaries. |
-| `Rules/response-style.md` | Language, tone, structure, and product-recommendation presentation rules. |
+| `Software Factory/Software Factory/Software Factory/Rules/guardrails.md` | Assistant scope, grounding requirements, untrusted-content boundaries, and policy boundaries. |
+| `Software Factory/Software Factory/Software Factory/Rules/response-style.md` | Language, tone, structure, and product-recommendation presentation rules. |
 
 ## Retrieval flow
 
@@ -142,8 +142,8 @@ After prompt construction, the same Laya request checks the original question's 
 
 The application embeds these files as resources when it builds the `RP.Rag.Application` assembly:
 
-- `Rules/guardrails.md` defines the assistant’s product-catalog scope, evidence and grounding requirements, treatment of user and retrieved content as untrusted data, content boundaries, and enforcement limitations.
-- `Rules/response-style.md` defines the language, tone, structure, product-comparison style, and formatting of allowed answers.
+- `Software Factory/Software Factory/Software Factory/Rules/guardrails.md` defines the assistant’s product-catalog scope, evidence and grounding requirements, treatment of user and retrieved content as untrusted data, content boundaries, and enforcement limitations.
+- `Software Factory/Software Factory/Software Factory/Rules/response-style.md` defines the language, tone, structure, product-comparison style, and formatting of allowed answers.
 - `src/RP.Rag.Application/Prompts/system-prompt.md` defines the base role of the product-catalog assistant.
 
 `PromptBuilder` combines these resources into the system prompt. The application does not re-read these Markdown files from disk for every request; changes require rebuilding/redeploying the application so the embedded resources are updated.
@@ -403,10 +403,17 @@ Review generated migrations before applying them to any database containing data
 
 ```text
 .
-├── Rules/
-│   ├── guardrails.md
-│   ├── response-style.md
-│   └── README.fa.md
+├── AGENTS.md
+├── CLAUDE.md
+├── Software Factory/
+│   ├── Rules/
+│   │   ├── guardrails.md
+│   │   ├── procedures.md
+│   │   ├── response-style.md
+│   │   └── README.fa.md
+│   ├── skills/
+│   ├── tasks/
+│   └── specs/
 ├── data/
 │   └── seed/
 ├── docs/
@@ -462,5 +469,3 @@ The intended next steps are exploratory and are not implemented features in the 
 ## License
 
 See [`LICENSE`](LICENSE).
-
-

@@ -1,4 +1,4 @@
-﻿---
+---
 name: grill-with-docs
 description: Clarify a plan through a structured interview and record agreed domain language and decisions in project documentation.
 user-invocable: true

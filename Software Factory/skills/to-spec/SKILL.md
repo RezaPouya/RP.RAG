@@ -1,4 +1,4 @@
-﻿---
+---
 name: to-spec
 description: Synthesize the settled discussion and relevant repository facts into a local, implementation-ready Markdown specification.
 user-invocable: true
@@ -81,4 +81,3 @@ Before marking the spec ready:
 - verify no unapproved dependency or project-scope assumption slipped in.
 
 The Human Owner, not this skill, approves the Task for implementation.
-
