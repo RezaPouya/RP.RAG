@@ -28,6 +28,7 @@ public sealed class Product
     public void SetToInitialState()
     {
         this.IsActive = true;
+        this.Sync ??= ProductSync.Default(this.Id);
         this.Sync.SetToInitialState();
     }
 }

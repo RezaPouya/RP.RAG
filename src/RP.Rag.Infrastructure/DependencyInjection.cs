@@ -123,6 +123,11 @@ public static class DependencyInjection
         // DeepSeek
         services.AddOptions<DeepSeekOptions>()
             .BindConfiguration(DeepSeekOptions.SectionName)
+            .Validate(o => Uri.TryCreate(o.Url, UriKind.Absolute, out _), "DeepSeek:Url must be an absolute URL.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.GenerationModel), "DeepSeek:GenerationModel is required.")
+            .Validate(o => o.Temperature is >= 0 and <= 2, "DeepSeek:Temperature must be between 0 and 2.")
+            .Validate(o => o.RequestTimeoutSeconds is >= 5 and <= 300, "DeepSeek:RequestTimeoutSeconds must be between 5 and 300.")
+            .Validate(o => o.MaxTokens > 0, "DeepSeek:MaxTokens must be positive.")
             .ValidateOnStart();
 
         services.AddHttpClient(ServiceKeys.DeepSeek, (sp, http) =>
@@ -130,7 +135,11 @@ public static class DependencyInjection
             var opts = sp.GetRequiredService<IOptions<DeepSeekOptions>>().Value;
             http.BaseAddress = new Uri(opts.Url.TrimEnd('/') + "/");
             http.Timeout = TimeSpan.FromSeconds(opts.RequestTimeoutSeconds);
-            http.DefaultRequestHeaders.Add("Authorization", $"Bearer {opts.ApiKey}");
+            if (!string.IsNullOrWhiteSpace(opts.ApiKey))
+            {
+                http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", opts.ApiKey);
+            }
         });
 
         // Keyed answer generators
@@ -139,7 +148,12 @@ public static class DependencyInjection
 
         // Generation provider selection
         services.AddOptions<GenerationOptions>()
-            .BindConfiguration(GenerationOptions.SectionName);
+            .BindConfiguration(GenerationOptions.SectionName)
+            .Validate(
+                o => string.Equals(o.Provider, "Ollama", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(o.Provider, "DeepSeek", StringComparison.OrdinalIgnoreCase),
+                "Generation:Provider must be 'Ollama' or 'DeepSeek'.")
+            .ValidateOnStart();
 
         services.AddScoped<IAnswerGeneratorResolver, AnswerGeneratorResolver>();
 

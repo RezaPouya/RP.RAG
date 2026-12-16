@@ -91,4 +91,4 @@ RP.RAG پرسش اصلی و متن هر قطعهٔ بازیابی‌شده را 
 - پیاده‌سازی HTTP و تصمیم‌های Laya: `src/RP.Rag.Infrastructure/Ask/`
 - ثبت تنظیمات و وابستگی‌ها: `src/RP.Rag.Infrastructure/DependencyInjection.cs`
 - اجرای مراحل: `src/RP.Rag.Infrastructure/Ask/AskService.cs`
-- نشانی و آستانه‌ها: `src/RP.Rag.Api/appsettings.json`
+- نشانی و آستانه‌ها: `src/RP.Rag.Web/appsettings.json`

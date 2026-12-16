@@ -427,3 +427,8 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# RP.RAG local configuration
+# Development-time settings hold the GapGPT/DeepSeek API keys for this machine.
+# Never commit these files; keep the tracked appsettings.json placeholders empty.
+src/RP.Rag.Web/appsettings.Development.json

@@ -23,6 +23,9 @@ public sealed class OpenAiCompatibleAgentModel(
         ArgumentNullException.ThrowIfNull(request);
         if (request.Messages.Count == 0)
             throw new ArgumentException("At least one message is required.", nameof(request));
+        if (_options.RequireApiKey && string.IsNullOrWhiteSpace(_options.ApiKey))
+            throw new InvalidOperationException(
+                "OpenAiCompatible:ApiKey is not configured. Set OpenAiCompatible__ApiKey before using the agent.");
 
         var payload = new ChatCompletionRequest
         {

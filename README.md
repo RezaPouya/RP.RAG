@@ -2,7 +2,7 @@
 
 **RP.RAG** is a small, end-to-end Retrieval-Augmented Generation (RAG) backend for an online product catalog. It is a learning and reference project for exploring lexical search, vector-based semantic search, hybrid retrieval, grounded LLM answers, and probabilistic guardrails in a .NET application.
 
-The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, Elasticsearch, Ollama, and Laya**. Answer generation can also be configured to use the DeepSeek API.
+The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, Elasticsearch, Ollama, Laya, and GapGPT**. The Web configuration defaults to online DeepSeek generation through GapGPT with `deepseek-v4.1-flash`; Ollama remains the embedding provider and a configurable generation fallback.
 
 > **Project status:** This is an experimental learning/reference implementation, not a production-ready search platform. It uses seed/demo catalog data, and deep performance optimization has not been a primary focus. Retrieval quality, LLM output quality, prompt-injection resistance, and operational security must be evaluated for the target catalog and deployment.
 
@@ -16,7 +16,7 @@ The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, 
 - **Database-backed product cards and source references:** product facts are loaded from PostgreSQL rather than being invented by the language model.
 - **Background indexing and embedding workers** that track changes and retry failed processing.
 - **Laya guardrails at three stages:** incoming-question assessment, retrieved-chunk relevance/injection assessment, and a final assembled-prompt check before the LLM call.
-- **Separate Markdown policies** for assistant boundaries (`Software Factory/Software Factory/Software Factory/Rules/guardrails.md`) and response presentation (`Software Factory/Software Factory/Software Factory/Rules/response-style.md`).
+- **Separate Markdown policies** for assistant boundaries (`Software Factory/Rules/guardrails.md`) and response presentation (`Software Factory/Rules/response-style.md`).
 - **Seed data and labeled search queries** for repeatable local experiments.
 
 ## Architecture
@@ -39,7 +39,7 @@ flowchart TD
 
 The indexer seeds the relational catalog, processes pending product synchronization records, and maintains the Elasticsearch index and vector embeddings. Product changes are tracked so the workers can process pending work rather than rebuilding every record on every polling cycle.
 
-### 2. Question answering (`POST /api/ask`)
+### 2. Question answering flow
 
 ```mermaid
 flowchart TD
@@ -73,9 +73,9 @@ flowchart TD
 | `RP.Rag.Application` | Search and embedding abstractions, chunk construction, ranking, prompt building, and request/response models. |
 | `RP.Rag.Infrastructure` | EF Core/PostgreSQL persistence, pgvector queries, Elasticsearch integration, embedding/generation clients, Laya integrations, and seed loading. |
 | `RP.Rag.Indexer` | Background workers that load seed data, synchronize product content to Elasticsearch, and create/update embeddings. |
-| `RP.Rag.Api` | HTTP endpoints for lexical, semantic, hybrid search, and RAG-based question answering. |
-| `Software Factory/Software Factory/Software Factory/Rules/guardrails.md` | Assistant scope, grounding requirements, untrusted-content boundaries, and policy boundaries. |
-| `Software Factory/Software Factory/Software Factory/Rules/response-style.md` | Language, tone, structure, and product-recommendation presentation rules. |
+| `RP.Rag.Web` | Blazor web host and user-facing search, chat, cart, and bookmark pages. |
+| `Software Factory/Rules/guardrails.md` | Assistant scope, grounding requirements, untrusted-content boundaries, and policy boundaries. |
+| `Software Factory/Rules/response-style.md` | Language, tone, structure, and product-recommendation presentation rules. |
 
 ## Retrieval flow
 
@@ -101,7 +101,7 @@ The implementation also contains a category-token index intended to infer a like
 
 ### 4. RAG / Ask
 
-The `POST /api/ask` flow is:
+The Ask flow is:
 
 1. Run hybrid retrieval to find product IDs and candidate chunks.
 3. Load product cards from PostgreSQL.
@@ -128,7 +128,7 @@ As part of the final check, Laya returns probability estimates for the original 
 - restricted content described by the project policy;
 - requests for external websites, URLs, stores, marketplaces, apps, or other external sources.
 
-The application compares these estimates with configured thresholds. If the request is blocked, `/api/ask` returns HTTP `403` without calling the answer-generation model. Retrieval is internal and read-only, so it may already have run.
+The application compares these estimates with configured thresholds. If the request is blocked, the Ask flow returns a blocked result without calling the answer-generation model. Retrieval is internal and read-only, so it may already have run.
 
 ### Stage 2: retrieved chunks
 
@@ -136,14 +136,14 @@ Laya classifies each retrieved chunk once as `relevant`, `partially_relevant`, `
 
 ### Stage 3: assembled prompt
 
-After prompt construction, the same Laya request checks the original question's policy and the assembled **untrusted user prompt/context** for jailbreak and prompt-injection signals before the application calls the LLM. If blocked, `/api/ask` returns HTTP `403` and generation is skipped.
+After prompt construction, the same Laya request checks the original question's policy and the assembled **untrusted user prompt/context** for jailbreak and prompt-injection signals before the application calls the LLM. If blocked, the Ask flow returns a blocked result and generation is skipped.
 
 ### Guardrail Markdown files
 
 The application embeds these files as resources when it builds the `RP.Rag.Application` assembly:
 
-- `Software Factory/Software Factory/Software Factory/Rules/guardrails.md` defines the assistant’s product-catalog scope, evidence and grounding requirements, treatment of user and retrieved content as untrusted data, content boundaries, and enforcement limitations.
-- `Software Factory/Software Factory/Software Factory/Rules/response-style.md` defines the language, tone, structure, product-comparison style, and formatting of allowed answers.
+- `Software Factory/Rules/guardrails.md` defines the assistant’s product-catalog scope, evidence and grounding requirements, treatment of user and retrieved content as untrusted data, content boundaries, and enforcement limitations.
+- `Software Factory/Rules/response-style.md` defines the language, tone, structure, product-comparison style, and formatting of allowed answers.
 - `src/RP.Rag.Application/Prompts/system-prompt.md` defines the base role of the product-catalog assistant.
 
 `PromptBuilder` combines these resources into the system prompt. The application does not re-read these Markdown files from disk for every request; changes require rebuilding/redeploying the application so the embedded resources are updated.
@@ -162,9 +162,8 @@ Laya decisions are probabilistic and can produce false positives or false negati
 - pgvector for vector storage and similarity search
 - Elasticsearch for lexical retrieval
 - Ollama for local embeddings and, optionally, local answer generation
-- DeepSeek API as an alternative answer-generation provider
+- GapGPT OpenAI-compatible DeepSeek as the default online answer-generation and agent provider
 - Laya-compatible decision API for guardrail assessments
-- Scalar for the API reference UI
 
 ## Prerequisites
 
@@ -181,7 +180,7 @@ ollama pull bge-m3
 ollama pull gemma4:e4b
 ```
 
-The current embedding implementation expects 1,024 dimensions. The generation model can be changed through configuration to another compatible Ollama chat model. If you use DeepSeek for generation, Ollama is still used for embeddings in the current implementation.
+The current embedding implementation expects 1,024 dimensions. The generation provider can be changed through configuration between GapGPT DeepSeek and a compatible Ollama chat model. When DeepSeek is selected, Ollama is still used for embeddings.
 
 ## Run locally
 
@@ -199,7 +198,7 @@ This starts the PostgreSQL/pgvector and Elasticsearch services defined by the re
 
 Review:
 
-- `src/RP.Rag.Api/appsettings.json`
+- `src/RP.Rag.Web/appsettings.json`
 - `src/RP.Rag.Indexer/appsettings.json`
 
 The default local endpoints are:
@@ -209,7 +208,35 @@ The default local endpoints are:
 - Ollama: `http://localhost:11434`
 - Laya: `http://localhost:8090`
 
-Configure `Generation:Provider` as `Ollama` or `DeepSeek`. For DeepSeek, supply the API key through a development secret or environment variable rather than committing it to source control. If the API runs inside Docker, `localhost` refers to the container itself; configure the correct service name or host address for each dependency.
+The default answer-generation provider is `DeepSeek` through GapGPT's OpenAI-compatible API at `https://api.gapgpt.ir/v1`, using the configurable model `deepseek-v4.1-flash`. Ollama remains the embedding provider.
+
+Put the local GapGPT API key in `src/RP.Rag.Web/appsettings.Development.json`. That file is listed in `.gitignore`, so the key stays on this machine and is never committed. The tracked `appsettings.json` keeps blank placeholders and the shared defaults:
+
+```json
+{
+  "Generation": { "Provider": "DeepSeek" },
+  "DeepSeek": {
+    "Url": "https://api.gapgpt.ir/v1",
+    "ApiKey": "<your-key>",
+    "GenerationModel": "deepseek-v4.1-flash"
+  },
+  "OpenAiCompatible": {
+    "BaseUrl": "https://api.gapgpt.ir/v1/",
+    "ApiKey": "<your-key>",
+    "Model": "deepseek-v4.1-flash",
+    "RequireApiKey": true
+  }
+}
+```
+
+Environment variables take precedence over both files and are the fallback on machines where the development file does not exist:
+
+```powershell
+$env:DeepSeek__ApiKey = "<your-key>"
+$env:OpenAiCompatible__ApiKey = "<your-key>"
+```
+
+The first variable configures the direct answer-generation path; the second configures the agent tool-calling path. If the application runs inside Docker, `localhost` refers to the container itself; configure the correct service name or host address for each dependency.
 
 Do not use the sample database password or other development defaults in production.
 
@@ -221,65 +248,38 @@ dotnet run --project src/RP.Rag.Indexer
 
 The indexer seeds the database and runs background workers for Elasticsearch indexing and embedding. Let the initial processing complete before evaluating semantic or hybrid search. The workers poll for pending changes and retry processing failures.
 
-### 4. Run the API
+### 4. Run the Web host
 
 In another terminal:
 
 ```bash
-dotnet run --project src/RP.Rag.Api
+dotnet run --project src/RP.Rag.Web
 ```
 
-In Development, the API is configured to apply database migrations at startup.
+In Development, the Web host is configured to apply database migrations at startup.
 
 Default HTTP URL:
 
 ```text
-http://localhost:5290
+http://localhost:5068
 ```
 
-Scalar API reference:
+## Web routes
 
-```text
-http://localhost:5290/scalar/v1
-```
+| Route | Purpose |
+|---|---|
+| `/` | Search the product catalog. |
+| `/chat/{conversationId}` | Ask grounded product questions and use the configured agent tools. |
+| `/conversations` | Browse the signed-in user's conversations. |
+| `/cart` | View and update the signed-in user's cart. |
+| `/bookmarks` | View and update the signed-in user's bookmarks. |
+| `/login` | Sign in with the users configured under `AppUsers`. |
 
-Ready-made HTTP requests are included in `src/RP.Rag.Api/RP.Rag.Api.http`.
-
-## API endpoints
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/api/search/lexical?q={query}&topK={count}` | Search Elasticsearch lexical matches. |
-| `GET` | `/api/search/semantic?q={query}&topK={count}` | Search using vector similarity. |
-| `GET` | `/api/search/hybrid?q={query}&topK={count}` | Combine lexical and semantic retrieval. |
-| `POST` | `/api/ask` | Retrieve product context and generate a grounded answer, after guardrail checks. |
-
-The search endpoints require a non-empty `q` query parameter. `topK` is optional and defaults to `10` for search requests. The Ask endpoint accepts a JSON body with `question` and optional `topK` (number of products to retrieve/use by default).
-
-### Example: hybrid search
-
-```bash
-curl --get "http://localhost:5290/api/search/hybrid" \
-  --data-urlencode "q=best motion sensor for cable-free use" \
-  --data-urlencode "topK=10"
-```
-
-### Example: ask a product question
-
-```bash
-curl -X POST "http://localhost:5290/api/ask" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "question": "What is the return policy for this speaker?",
-    "topK": 3
-  }'
-```
-
-The Ask response includes the original question, answer, generation model, elapsed time, product cards, and source metadata. If a guardrail blocks the request, the endpoint returns HTTP `403` with a blocked response. If no products are found, it returns the configured no-results answer without invoking the LLM. Exact content and response time depend on the indexed data and configured services.
+The Ask flow is invoked from the chat page after the configured Laya guardrail checks. If a guardrail blocks the request, the application reports the blocked result and skips generation. If no products match, the no-results path is returned without invoking the model.
 
 ## Configuration reference
 
-The principal settings are in the API and Indexer `appsettings.json` files.
+The principal settings are in the Web and Indexer `appsettings.json` files.
 
 | Setting | Default / example | Notes |
 |---|---|---|
@@ -289,12 +289,17 @@ The principal settings are in the API and Indexer `appsettings.json` files.
 | `Elasticsearch:RequestTimeoutSeconds` | `30` | Elasticsearch request timeout. |
 | `Ollama:Url` | `http://localhost:11434` | Ollama endpoint. |
 | `Ollama:EmbeddingModel` | `bge-m3:latest` | Embedding model; currently expected to return 1,024 dimensions. |
-| `Ollama:GenerationModel` | `gemma4:e4b` | Default local answer-generation model. |
-| `Ollama:Temperature` | `0.2` | Generation temperature. |
-| `Generation:Provider` | `Ollama` | Select `Ollama` or `DeepSeek` for answer generation. |
-| `DeepSeek:Url` | `https://api.deepseek.com` | DeepSeek API base URL. |
-| `DeepSeek:ApiKey` | Empty in sample | Supply securely when using DeepSeek. |
-| `DeepSeek:GenerationModel` | `deepseek-flash` | Configured generation model identifier. Confirm availability for your account/provider. |
+| `Ollama:GenerationModel` | `gemma4:e4b` | Local fallback answer-generation model; not the default in the Web configuration. |
+| `Ollama:Temperature` | `0.2` | Local generation temperature. |
+| `Generation:Provider` | `DeepSeek` | Select `Ollama` or `DeepSeek` for answer generation. |
+| `DeepSeek:Url` | `https://api.gapgpt.ir/v1` | GapGPT OpenAI-compatible API base URL. |
+| `DeepSeek:ApiKey` | Empty in `appsettings.json` | Set it in the gitignored `appsettings.Development.json` or through `DeepSeek__ApiKey`. |
+| `DeepSeek:GenerationModel` | `deepseek-v4.1-flash` | GapGPT model identifier used for grounded answer generation. |
+| `DeepSeek:MaxTokens` | `2048` | Maximum generation tokens for the direct DeepSeek path. |
+| `OpenAiCompatible:BaseUrl` | `https://api.gapgpt.ir/v1/` | GapGPT base URL used by the agent adapter. |
+| `OpenAiCompatible:ApiKey` | Empty in `appsettings.json` | Set it in the gitignored `appsettings.Development.json` or through `OpenAiCompatible__ApiKey`. |
+| `OpenAiCompatible:Model` | `deepseek-v4.1-flash` | Model used by the agent tool-calling path. |
+| `OpenAiCompatible:RequireApiKey` | `true` | Fail with a clear runtime error when the agent key is missing. |
 | `Laya:Url` | `http://localhost:8090` | Base URL for the Laya-compatible decision service. RP.RAG posts to `v1/systemone`. |
 | `Laya:ApiKey` | Empty in sample | Optional bearer API key for Laya. |
 | `Laya:RequestTimeoutSeconds` | `30` | Timeout for Laya requests. |
@@ -387,14 +392,14 @@ The project uses EF Core migrations from the Infrastructure project. Typical com
 ```bash
 dotnet ef migrations add <MigrationName> \
   --project src/RP.Rag.Infrastructure \
-  --startup-project src/RP.Rag.Api \
+  --startup-project src/RP.Rag.Web \
   --output-dir Data/Migrations
 ```
 
 ```bash
 dotnet ef database update \
   --project src/RP.Rag.Infrastructure \
-  --startup-project src/RP.Rag.Api
+  --startup-project src/RP.Rag.Web
 ```
 
 Review generated migrations before applying them to any database containing data you need to preserve.
@@ -411,6 +416,8 @@ Review generated migrations before applying them to any database containing data
 │   │   ├── procedures.md
 │   │   ├── response-style.md
 │   │   └── README.fa.md
+│   ├── AGENTS.md
+│   ├── CLAUDE.md
 │   ├── skills/
 │   ├── tasks/
 │   └── specs/
@@ -436,8 +443,9 @@ Review generated migrations before applying them to any database containing data
 │   │   └── SeedData/
 │   ├── RP.Rag.Indexer/
 │   │   └── Workers/
-│   └── RP.Rag.Api/
-│       └── Controllers/
+│   └── RP.Rag.Web/
+│       ├── Components/
+│       └── Services/
 ├── tests/
 ├── RP.RAG.slnx
 ├── docker-compose.yml

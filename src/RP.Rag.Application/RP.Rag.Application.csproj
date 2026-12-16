@@ -8,9 +8,9 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Prompts\system-prompt.md" LogicalName="system-prompt.md" />
-    <EmbeddedResource Include="..\..\Rules\guardrails.md" LogicalName="Rules.guardrails.md" />
-    <EmbeddedResource Include="..\..\Rules\response-style.md" LogicalName="Rules.response-style.md" />
-    <EmbeddedResource Include="..\..\Rules\procedures.md" LogicalName="Rules.procedures.md" />
+    <EmbeddedResource Include="..\..\Software Factory\Rules\guardrails.md" LogicalName="Rules.guardrails.md" />
+    <EmbeddedResource Include="..\..\Software Factory\Rules\response-style.md" LogicalName="Rules.response-style.md" />
+    <EmbeddedResource Include="..\..\Software Factory\Rules\procedures.md" LogicalName="Rules.procedures.md" />
   </ItemGroup>
 
   <ItemGroup>

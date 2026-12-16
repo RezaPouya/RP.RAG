@@ -1,1 +1,1 @@
-dotnet ef migrations add InitialCreate --project src/RP.Rag.Infrastructure --startup-project src/RP.Rag.Api --output-dir Data/Migrations
+dotnet ef migrations add InitialCreate --project src/RP.Rag.Infrastructure --startup-project src/RP.Rag.Web --output-dir Data/Migrations
