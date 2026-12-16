@@ -1,0 +1,52 @@
+{
+  "task_id": "OVERHAUL-OPTIMIZATION",
+  "read_paths": [
+    "RP.RAG.slnx",
+    "README.md",
+    "Directory.Build.props",
+    "Software Factory/docs/FACTORY-CONTRACT.md",
+    "Software Factory/DECISION-LOG.md",
+    "Software Factory/AGENTS.md",
+    "Software Factory/CLAUDE.md",
+    "Software Factory/specs/OVERHAUL-OPTIMIZATION/SPEC.md",
+    "Software Factory/context/architecture.md",
+    "Software Factory/context/domain.md",
+    "Software Factory/context/project.md",
+    "Software Factory/Rules/guardrails.md",
+    "docs/RP.RAG-Memory-Architecture.fa.md",
+    "docs/Shopping-Implementation.fa.md",
+    "src/RP.Rag.Domain/RP.Rag.Domain.csproj",
+    "src/RP.Rag.Application/RP.Rag.Application.csproj",
+    "src/RP.Rag.Infrastructure/RP.Rag.Infrastructure.csproj",
+    "src/RP.Rag.Indexer/RP.Rag.Indexer.csproj",
+    "src/RP.Rag.Web/RP.Rag.Web.csproj",
+    "tests/RP.Rag.Tests/RP.Rag.Tests.csproj",
+    "tests/evaluation/Invoke-GuardrailEvaluation.ps1",
+    "tests/evaluation/guardrail-cases.json"
+  ],
+  "write_paths": [
+    "Software Factory/tasks/OVERHAUL-OPTIMIZATION",
+    "Software Factory/specs/OVERHAUL-OPTIMIZATION",
+    "Software Factory/Rules",
+    "Software Factory/docs",
+    "Software Factory/context",
+    "Software Factory/scripts",
+    "Software Factory/AGENTS.md",
+    "Software Factory/CLAUDE.md",
+    "Software Factory/DECISION-LOG.md",
+    "RP.RAG.slnx",
+    "Directory.Build.props",
+    "README.md",
+    "docs",
+    "src/RP.Rag.Web/appsettings.json",
+    "src/RP.Rag.Domain",
+    "src/RP.Rag.Application",
+    "src/RP.Rag.Infrastructure",
+    "src/RP.Rag.Indexer",
+    "src/RP.Rag.Web",
+    "tests/RP.Rag.Tests"
+  ],
+  "validation": [
+    "python -B \"Software Factory/scripts/factory.py\" validate OVERHAUL-OPTIMIZATION"
+  ]
+}

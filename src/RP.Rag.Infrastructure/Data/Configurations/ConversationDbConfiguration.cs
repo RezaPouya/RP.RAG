@@ -16,7 +16,7 @@ internal sealed class ConversationDbConfiguration : IEntityTypeConfiguration<Con
         entity.Property(x => x.EpisodicMemoryJson).HasColumnType("jsonb");
         entity.Property(x => x.MessageCount).IsRequired();
         entity.Property(x => x.DistilledThroughSequence).IsRequired();
-        entity.HasIndex(x => x.UserId); // برای سرعت بیشتر در لیست کردن گفتگوهای کاربر
+        entity.HasIndex(x => x.UserId); // Speeds up listing a user's conversations.
     }
 }
 

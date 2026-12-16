@@ -7,7 +7,7 @@ Load the smallest context set that can safely complete the Task.
 | Every Task | `Software Factory/AGENTS.md`, `Software Factory/docs/FACTORY-CONTRACT.md`, `Software Factory/DECISION-LOG.md`, Task file | `Software Factory/context/project.md`, `Software Factory/context/repository-map.md` |
 | Catalog/search behavior | Above | `Software Factory/context/domain.md`, relevant Application and Infrastructure code |
 | Web UI | Above | `Software Factory/context/architecture.md`, nearby Blazor pages/components |
-| Agent and prompt behavior | Above | Root `Rules/` files and `src/RP.Rag.Application/Conversations/PromptBuilder.cs` |
+| Agent and prompt behavior | Above | `Software Factory/Rules/` files and `src/RP.Rag.Application/Conversations/PromptBuilder.cs` |
 | Tests | Above | Existing tests under `tests/RP.Rag.Tests/` |
 | Security or identity | Above | Relevant authorization and Identity code; never load secrets |
 | Data or schema | Above | Relevant EF Core mappings and migrations; follow task authorization |

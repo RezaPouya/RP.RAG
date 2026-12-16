@@ -82,12 +82,9 @@ def check():
 
     rule_files = ("guardrails.md", "procedures.md", "response-style.md")
     for name in rule_files:
-        source = ROOT / "Rules" / name
-        reference = FACTORY_ROOT / "rules" / name
-        if not source.is_file() or not reference.is_file():
-            print(f"Missing runtime rule or Factory reference copy: {name}"); return 1
-        if source.read_bytes() != reference.read_bytes():
-            print(f"Factory rule reference is out of sync: {name}"); return 1
+        source = FACTORY_ROOT / "Rules" / name
+        if not source.is_file():
+            print(f"Missing canonical runtime rule: Software Factory/Rules/{name}"); return 1
     print("Factory structure: OK")
     return 0
 

@@ -16,10 +16,16 @@ public sealed class DeepSeekAnswerGenerator(IHttpClientFactory httpFactory, IOpt
         string userPrompt,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+            throw new InvalidOperationException(
+                "DeepSeek:ApiKey is not configured. Set DeepSeek__ApiKey or the corresponding user secret before requesting generation.");
+
         var request = new ChatRequest
         {
             Model = _options.GenerationModel,
             Stream = false,
+            Temperature = _options.Temperature,
+            MaxTokens = _options.MaxTokens,
             Messages =
             [
                 new ChatMessage { Role = "system", Content = systemPrompt },
@@ -51,6 +57,8 @@ public sealed class DeepSeekAnswerGenerator(IHttpClientFactory httpFactory, IOpt
     {
         [JsonPropertyName("model")] public string Model { get; set; } = "";
         [JsonPropertyName("stream")] public bool Stream { get; set; }
+        [JsonPropertyName("temperature")] public double Temperature { get; set; }
+        [JsonPropertyName("max_tokens")] public int MaxTokens { get; set; }
         [JsonPropertyName("messages")] public List<ChatMessage> Messages { get; set; } = new();
     }
 

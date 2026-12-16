@@ -30,7 +30,7 @@
 
 ## پیکربندی
 
-در `src/RP.Rag.Web/appsettings.json` بخش‌های زیر اضافه شده‌اند. چون این مخزن یک پروژه تستی است، Agent در فایل تنظیمات Web فعال شده و تنظیمات Provider هم مستقیماً در همان فایل قرار گرفته‌اند. مقدار `YOUR_API_KEY` را با کلید واقعی جایگزین کنید و در صورت استفاده از سرویس دیگر، `BaseUrl` و `Model` را تغییر دهید.
+در `src/RP.Rag.Web/appsettings.json` بخش‌های زیر اضافه شده‌اند. Agent در فایل تنظیمات Web فعال است و Provider پیش‌فرض GapGPT DeepSeek است. کلید را در `src/RP.Rag.Web/appsettings.Development.json` بگذارید؛ این فایل در `.gitignore` ثبت شده و commit نمی‌شود. در محیط‌های بدون این فایل، متغیرهای `DeepSeek__ApiKey` و `OpenAiCompatible__ApiKey` جایگزین آن هستند. در صورت استفاده از سرویس دیگر، `BaseUrl` و `Model` را تغییر دهید.
 
 ```json
 {
@@ -42,9 +42,10 @@
     "MaxToolResultCharacters": 12000
   },
   "OpenAiCompatible": {
-    "BaseUrl": "https://api.openai.com/v1/",
-    "ApiKey": "YOUR_API_KEY",
-    "Model": "gpt-4o-mini",
+    "BaseUrl": "https://api.gapgpt.ir/v1/",
+    "ApiKey": "",
+    "Model": "deepseek-v4.1-flash",
+    "RequireApiKey": true,
     "TimeoutSeconds": 120,
     "Temperature": 0.2,
     "MaxTokens": 2048
@@ -52,9 +53,11 @@
 }
 ```
 
-برای اجرای تست، کافی است مقدار `YOUR_API_KEY` را در همین فایل با کلید API خود جایگزین کنید. این انتخاب برای مخزن تستی است؛ در پروژه واقعی کلید را داخل فایل commitشده نگه ندارید و از User Secrets یا Environment Variables استفاده کنید.
+> **Important:** Do not put the API key in the tracked `appsettings.json`. Use the gitignored `appsettings.Development.json`, or set `DeepSeek__ApiKey` and `OpenAiCompatible__ApiKey` in the environment.
 
-`BaseUrl` باید ریشه نسخه API باشد؛ Adapter مسیر `chat/completions` را به آن اضافه می‌کند. در صورت نیاز می‌توان آن را به `https://api.openai.com/v1/` یا آدرس هر سرویس سازگار تغییر داد.
+برای اجرای واقعی، کلید را در `src/RP.Rag.Web/appsettings.Development.json` قرار دهید (این فایل در `.gitignore` است) یا آن را با `DeepSeek__ApiKey` و `OpenAiCompatible__ApiKey` در Environment Variables تنظیم کنید. کلید را در هیچ فایل tracked نگذارید.
+
+`BaseUrl` باید ریشه نسخه API باشد؛ Adapter مسیر `chat/completions` را به آن اضافه می‌کند. مقدار پیش‌فرض پروژه `https://api.gapgpt.ir/v1/` و مدل پیش‌فرض `deepseek-v4.1-flash` است. کلید در `appsettings.Development.json` (gitignored) یا در متغیر محیطی `OpenAiCompatible__ApiKey` قرار می‌گیرد و هرگز در فایل‌های tracked نوشته نمی‌شود.
 
 ## Guardrailها
 

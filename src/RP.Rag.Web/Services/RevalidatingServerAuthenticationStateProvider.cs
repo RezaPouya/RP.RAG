@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components.Server;
 
 namespace RP.Rag.Web.Services;
 
-// نام کلاس را تغییر دادیم تا با کلاس پایه تداخل نداشته باشد
+// Custom provider name avoids a clash with the framework's revalidating provider.
 public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthenticationStateProvider
 {
     public CustomAuthenticationStateProvider(ILoggerFactory loggerFactory)
@@ -16,7 +16,7 @@ public sealed class CustomAuthenticationStateProvider : RevalidatingServerAuthen
     protected override Task<bool> ValidateAuthenticationStateAsync(
         AuthenticationState authenticationState, CancellationToken cancellationToken)
     {
-        // بررسی ساده اینکه آیا کاربر احراز هویت شده است یا خیر
+        // Simple check: is the user still authenticated?
         return Task.FromResult(authenticationState?.User?.Identity?.IsAuthenticated ?? false);
     }
 }

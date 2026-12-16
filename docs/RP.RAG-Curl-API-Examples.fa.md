@@ -6,8 +6,10 @@
 
 از ریشهٔ مخزن، API را اجرا کنید:
 
+> **Legacy note:** The current `RP.Rag.Web` host exposes Blazor routes, not the `/api/search/*` or `/api/ask` endpoints shown below. Keep this document as historical reference until a public HTTP API is restored.
+
 ```powershell
-dotnet run --project src/RP.Rag.Api/RP.Rag.Api.csproj
+dotnet run --project src/RP.Rag.Web
 ```
 
 در حالت پیش‌فرض، API روی `http://localhost:5290` در دسترس است. PostgreSQL، Elasticsearch، Ollama برای embedding و سرویس Laya نیز باید طبق تنظیمات محیط شما فعال باشند. داده‌ها باید در PostgreSQL بارگذاری و نمایه‌های جست‌وجو آماده شده باشند.
@@ -15,7 +17,7 @@ dotnet run --project src/RP.Rag.Api/RP.Rag.Api.csproj
 در PowerShell دیگری، نشانی API را یک‌بار تعریف کنید:
 
 ```powershell
-$api = "http://localhost:5290"
+$api = "http://localhost:5068"
 ```
 
 گزینهٔ `-i` سرآیند HTTP، از جمله کد وضعیت پاسخ، را نشان می‌دهد. برای جست‌وجو از `--get` و `--data-urlencode` استفاده شده تا فاصله‌ها و نویسه‌های پرسش درست کدگذاری شوند.

@@ -32,7 +32,7 @@
     <rect x="530" y="190" width="540" height="100" rx="24" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2"/>
   </g>
   <text x="800" y="232" text-anchor="middle" direction="rtl" class="node-title">درگاه API</text>
-  <text x="800" y="265" text-anchor="middle" class="body">POST /api/ask</text>
+  <text x="800" y="265" text-anchor="middle" class="body">Ask flow</text>
   <path d="M800 292 L800 340" fill="none" stroke="#64748b" stroke-width="4" marker-end="url(#arrow)"/>
 
   <!-- AskService boundary -->

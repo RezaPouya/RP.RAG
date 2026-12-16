@@ -3,7 +3,7 @@
   "read_paths": [
     "RP.RAG.slnx",
     "README.md",
-    "Software Factory/Software Factory/Rules/guardrails.md",
+    "Software Factory/Rules/guardrails.md",
     "src/RP.Rag.Application/Conversations/PromptBuilder.cs"
   ],
   "write_paths": [
