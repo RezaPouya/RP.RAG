@@ -1,0 +1,15 @@
+﻿{
+  "task_id": "TASK-ID",
+  "read_paths": [
+    "RP.RAG.slnx",
+    "README.md",
+    "Rules/guardrails.md",
+    "src/RP.Rag.Application/Conversations/PromptBuilder.cs"
+  ],
+  "write_paths": [
+    "Software Factory/tasks/TASK-ID",
+    "Software Factory/specs/TASK-ID",
+    "src/RP.Rag.Application"
+  ],
+  "validation": []
+}

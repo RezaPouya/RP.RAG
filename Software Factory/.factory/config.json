@@ -1,0 +1,11 @@
+﻿{
+  "name": "RP.RAG Software Factory",
+  "version": "1.0.0",
+  "execution_mode": "task-based",
+  "skills": ["grill-with-docs", "grilling", "to-spec"],
+  "context": {
+    "builder": "scripts/context_builder.py",
+    "max_files": 30,
+    "max_bytes": 180000
+  }
+}
