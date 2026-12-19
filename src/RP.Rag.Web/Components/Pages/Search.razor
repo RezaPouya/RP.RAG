@@ -4,57 +4,88 @@
 @inject IShoppingService Shopping
 @inject AuthenticationStateProvider AuthStateProvider
 
-<h2>Hybrid Product Search</h2>
+<PageTitle>Product Search</PageTitle>
 
-<div class="card mb-4">
-    <div class="card-body">
-        <div class="input-group">
-            <input type="text" class="form-control" placeholder="Search query..." @bind="query" />
-            <button class="btn btn-primary" @onclick="DoSearch" disabled="@isLoading">
-                @if (isLoading)
-                {
-                    <span class="spinner-border spinner-border-sm"></span>
-                }
-                Search
-            </button>
-        </div>
+<section class="hero animate-in">
+    <div class="eyebrow" style="color:#c7d2fe">Hybrid catalog search</div>
+    <h1 class="hero-title">Find the right product, faster.</h1>
+    <p class="hero-sub">Search by meaning and keywords across the catalog. Start a conversation with the assistant for comparisons and recommendations.</p>
+    <div class="search-bar">
+        <input type="text" class="form-control" placeholder="Describe what you need..." @bind="query" @onkeydown="HandleKeyDown" />
+        <button class="btn" @onclick="DoSearch" disabled="@isLoading">
+            @if (isLoading)
+            {
+                <span class="spinner-border spinner-border-sm"></span>
+            }
+            else
+            {
+                <span>Search</span>
+            }
+        </button>
     </div>
-</div>
+</section>
 
-@if (!string.IsNullOrWhiteSpace(actionMessage)) { <div class="alert alert-info">@actionMessage <a href="/cart">View cart</a> · <a href="/bookmarks">Bookmarks</a></div> }
+@if (!string.IsNullOrWhiteSpace(actionMessage))
+{
+    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>@actionMessage</span>
+        <span><a href="/cart">View cart</a> · <a href="/bookmarks">Bookmarks</a></span>
+    </div>
+}
+
 @if (searchResult is not null)
 {
-    <div class="alert alert-info">
-        Response Time: @searchResult.TookMs ms | Total Results: @searchResult.Total
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="section-title mb-0">Results</div>
+        <div class="d-flex gap-2">
+            <span class="chip">@searchResult.Total results</span>
+            <span class="chip">@searchResult.TookMs ms</span>
+        </div>
     </div>
 
-    <div class="row">
-        @foreach (var hit in searchResult.Hits)
-        {
-            <div class="col-md-6 mb-3">
-                <div class="card h-100">
-                    <div class="card-body">
-                        <h5 class="card-title">@hit.Name</h5>
-                        <p class="card-text">@hit.Summary</p>
-                        <ul class="list-unstyled small">
-                            <li><strong>SKU:</strong> @hit.Sku</li>
-                            <li><strong>Category:</strong> @hit.CategoryName</li>
-                            <li><strong>Price:</strong> @hit.Price.ToString("N0")</li>
-                            <li><strong>Stock:</strong> @hit.StockCount</li>
-                        </ul>
-                        @if (!string.IsNullOrEmpty(hit.Highlight))
+    @if (searchResult.Hits.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">🔍</div>
+            <h3>No matching products</h3>
+            <p>Try describing what you need in a different way.</p>
+        </div>
+    }
+    else
+    {
+        <div class="product-grid">
+            @foreach (var hit in searchResult.Hits)
+            {
+                <article class="product-tile animate-in">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <span class="badge-soft">@hit.CategoryName</span>
+                        @if (hit.StockCount > 0)
                         {
-                            <div class="mt-2"><small class="text-muted">@hit.Highlight</small></div>
+                            <span class="badge-soft success">In stock · @hit.StockCount</span>
                         }
-                        <div class="d-flex gap-2 mt-3">
-                            <button class="btn btn-primary btn-sm" @onclick="() => AddToCart(hit.ProductId)" disabled="@(busyProductId == hit.ProductId || hit.StockCount <= 0)">Add to cart</button>
-                            <button class="btn btn-outline-secondary btn-sm" @onclick="() => Bookmark(hit.ProductId)" disabled="@(busyProductId == hit.ProductId)">♡ Save</button>
-                        </div>
+                        else
+                        {
+                            <span class="badge-soft danger">Out of stock</span>
+                        }
                     </div>
-                </div>
-            </div>
-        }
-    </div>
+                    <h5>@hit.Name</h5>
+                    <p class="summary">@hit.Summary</p>
+                    @if (!string.IsNullOrEmpty(hit.Highlight))
+                    {
+                        <div class="chip mt-2">@hit.Highlight</div>
+                    }
+                    <ul class="tile-meta">
+                        <li><strong>SKU:</strong> @hit.Sku</li>
+                        <li><strong>Price:</strong> <span class="price">@hit.Price.ToString("N0")</span></li>
+                    </ul>
+                    <div class="tile-actions">
+                        <button class="btn btn-primary btn-sm flex-grow-1" @onclick="() => AddToCart(hit.ProductId)" disabled="@(busyProductId == hit.ProductId || hit.StockCount <= 0)">Add to cart</button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="() => Bookmark(hit.ProductId)" disabled="@(busyProductId == hit.ProductId)">Save</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
 }
 
 @code {
@@ -71,8 +102,14 @@
         catch (Exception ex) { actionMessage = ex.Message; }
         finally { busyProductId = null; }
     }
+
     private Task AddToCart(int id) => RunProductAction(id, async user => { await Shopping.AddToCartAsync(user, id); });
     private Task Bookmark(int id) => RunProductAction(id, async user => { await Shopping.AddBookmarkAsync(user, id); });
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await DoSearch();
+    }
 
     private async Task DoSearch()
     {
@@ -87,4 +124,3 @@
         StateHasChanged();
     }
 }
-

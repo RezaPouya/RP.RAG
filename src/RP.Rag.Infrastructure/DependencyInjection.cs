@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using RP.Rag.Application.Agents;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Guardrails;
+using RP.Rag.Application.Tracing;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Agents.Providers.OpenAiCompatible;
 using RP.Rag.Infrastructure.Ask;
@@ -16,6 +17,7 @@ using RP.Rag.Infrastructure.Ollama;
 using RP.Rag.Infrastructure.Search;
 using RP.Rag.Infrastructure.SeedData;
 using RP.Rag.Infrastructure.Shopping;
+using RP.Rag.Infrastructure.Tracing;
 using RP.Rag.Application.Shopping;
 using RP.RAG.Application.Ask;
 using RP.RAG.Application.Catalog;
@@ -174,6 +176,11 @@ public static class DependencyInjection
 
         services.AddSingleton<PromptBuilder>();
         services.AddScoped<IConversationMemoryService, ConversationMemoryService>();
+        services.AddScoped<IUserMemoryService, UserMemoryService>();
+
+        services.AddOptions<TracingOptions>()
+            .BindConfiguration(TracingOptions.SectionName);
+        services.AddScoped<IAssistantTraceService, AssistantTraceService>();
         // Provider-neutral Agent orchestration with an OpenAI-compatible Chat Completions adapter.
         services.AddOptions<AgentOptions>()
             .BindConfiguration(AgentOptions.SectionName)

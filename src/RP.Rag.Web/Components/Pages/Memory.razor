@@ -1,0 +1,181 @@
+@page "/memory"
+@attribute [Authorize]
+@using RP.Rag.Application.Conversations
+@inject IUserMemoryService UserMemory
+@inject IConversationMemoryService ConversationService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Memory</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Personal continuity</span>
+        <h1>Your Memory</h1>
+        <p>Facts, preferences, and episodes distilled from your own conversations. Source-backed and visible to you; never used as product evidence.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-primary" @onclick="Refresh" disabled="@busy">@(busy ? "Refreshing..." : "Extract & refresh")</button>
+        <button class="btn btn-outline-danger" @onclick="Clear" disabled="@(busy || !HasAny)">Clear memory</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="alert alert-info">@message</div>
+}
+
+@if (snapshot is null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (!HasAny)
+{
+    <div class="empty-state">
+        <div class="empty-icon">🧠</div>
+        <h3>No memory yet</h3>
+        <p>Chat with the assistant. Once a conversation has enough messages, facts and episodes are distilled into your memory automatically.</p>
+        <a class="btn btn-primary" href="/conversations">Go to conversations</a>
+    </div>
+}
+else
+{
+    <div class="memory-grid">
+        <div class="memory-section animate-in">
+            <h3>Facts &amp; preferences <span class="badge-soft">@snapshot.Facts.Count</span></h3>
+            @if (snapshot.Facts.Count == 0)
+            {
+                <p class="muted mb-0">No facts extracted yet.</p>
+            }
+            else
+            {
+                <div class="fact-list">
+                    @foreach (var fact in snapshot.Facts)
+                    {
+                        <div class="fact-item">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div class="fact-key">@fact.Key</div>
+                                <button class="btn btn-sm btn-link text-danger p-0" @onclick="() => RemoveFact(fact.Key)">Remove</button>
+                            </div>
+                            <div class="fact-value">@fact.Value</div>
+                            @if (!string.IsNullOrWhiteSpace(fact.Evidence))
+                            {
+                                <div class="fact-evidence">“@fact.Evidence”</div>
+                            }
+                            <div class="item-foot">
+                                <span>@fact.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                                @if (fact.SourceConversationId is not null)
+                                {
+                                    <a href="/chat/@fact.SourceConversationId">source conversation</a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="memory-section animate-in">
+            <h3>Episodes <span class="badge-soft">@snapshot.Episodes.Count</span></h3>
+            @if (snapshot.Episodes.Count == 0)
+            {
+                <p class="muted mb-0">No episodes recorded yet.</p>
+            }
+            else
+            {
+                <div class="episode-list">
+                    @foreach (var episode in snapshot.Episodes)
+                    {
+                        <div class="episode-item">
+                            <div class="summary">@episode.Summary</div>
+                            @if (!string.IsNullOrWhiteSpace(episode.Evidence))
+                            {
+                                <div class="fact-evidence">“@episode.Evidence”</div>
+                            }
+                            <div class="item-foot">
+                                <span>@episode.OccurredAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                                @if (episode.SourceConversationId is not null)
+                                {
+                                    <a href="/chat/@episode.SourceConversationId">source conversation</a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(snapshot.Summary))
+    {
+        <div class="memory-section mt-3 animate-in">
+            <h3>Distilled summary</h3>
+            <div class="memory-summary">@snapshot.Summary</div>
+        </div>
+    }
+
+    <p class="muted small mt-3 mb-0">Last updated @snapshot.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm") · Memory is untrusted continuity data and is never evidence for product facts.</p>
+}
+
+@code {
+    private UserMemorySnapshot? snapshot;
+    private string? userId;
+    private bool busy;
+    private string? message;
+
+    private bool HasAny => snapshot is not null && (snapshot.Facts.Count > 0 || snapshot.Episodes.Count > 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        userId = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        snapshot = await UserMemory.GetAsync(userId);
+    }
+
+    private async Task Refresh()
+    {
+        if (string.IsNullOrWhiteSpace(userId) || busy) return;
+        busy = true; message = null;
+        try
+        {
+            var conversations = await ConversationService.GetByUserAsync(userId);
+            foreach (var conversation in conversations)
+            {
+                try { await ConversationService.DistillIfNeededAsync(conversation.ConversationId); }
+                catch { /* best-effort per conversation */ }
+            }
+            snapshot = await UserMemory.RefreshAsync(userId);
+            message = "Memory refreshed from your conversations.";
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+        }
+        finally { busy = false; }
+    }
+
+    private async Task Clear()
+    {
+        if (string.IsNullOrWhiteSpace(userId) || busy) return;
+        busy = true; message = null;
+        try
+        {
+            await UserMemory.ClearAsync(userId);
+            snapshot = await UserMemory.GetAsync(userId);
+            message = "Memory cleared.";
+        }
+        catch (Exception ex) { message = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task RemoveFact(string key)
+    {
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        try
+        {
+            await UserMemory.RemoveFactAsync(userId, key);
+            snapshot = await UserMemory.GetAsync(userId);
+        }
+        catch (Exception ex) { message = ex.Message; }
+    }
+}

@@ -12,6 +12,7 @@ public sealed class AskResponse
     public long TookMs { get; init; }
     public bool IsBlocked { get; init; }
     public string? BlockReason { get; init; }
+    public Guid? TraceId { get; init; }
 
     // Read from PostgreSQL. [n] in the answer points to the n-th card.
     public IReadOnlyList<ProductCard> Products { get; init; } = [];

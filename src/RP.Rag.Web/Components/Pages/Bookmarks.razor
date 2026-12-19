@@ -2,14 +2,78 @@
 @attribute [Authorize]
 @inject IShoppingService Shopping
 @inject AuthenticationStateProvider AuthStateProvider
+
 <PageTitle>Bookmarks</PageTitle>
-<div class="page-heading mb-4"><span class="eyebrow">Saved for later</span><h1>Saved Products</h1><p>Bookmarks are independent of the cart and are not affected by starting another conversation.</p></div>
-@if(loading){<div class="text-center py-5"><div class="spinner-border"></div></div>}
-else if(products.Count==0){<div class="empty-state"><div class="empty-icon">♡</div><h3>No saved products yet</h3><p>Use the Save button on any product card.</p><a href="/" class="btn btn-primary">Search products</a></div>}
-else {<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">@foreach(var p in products){<div class="col"><article class="product-tile card h-100"><div class="card-body"><div class="d-flex justify-content-between"><span class="eyebrow">@p.CategoryName</span><button class="btn btn-sm btn-link text-danger" @onclick="()=>Remove(p.ProductId)">Remove from bookmarks</button></div><h5>@p.Name</h5><p class="text-muted small">@p.Summary</p><div class="d-flex justify-content-between align-items-center mt-3"><strong>@p.Price.ToString("N0")</strong><button class="btn btn-primary btn-sm" @onclick="()=>Add(p.ProductId)" disabled="@(p.StockCount<=0)">Add to cart</button></div></div></article></div>}</div>}
-@if(!string.IsNullOrWhiteSpace(error)){<div class="alert alert-warning mt-3">@error</div>}
-@code { private List<ProductCard> products=[]; private bool loading=true; private string? error;
-protected override async Task OnInitializedAsync(){var s=await AuthStateProvider.GetAuthenticationStateAsync();products=(await Shopping.GetBookmarksAsync(s.User)).ToList();loading=false;}
-private async Task Remove(int id){try{var s=await AuthStateProvider.GetAuthenticationStateAsync();await Shopping.RemoveBookmarkAsync(s.User,id);products.RemoveAll(x=>x.ProductId==id);}catch(Exception ex){error=ex.Message;}}
-private async Task Add(int id){try{var s=await AuthStateProvider.GetAuthenticationStateAsync();await Shopping.AddToCartAsync(s.User,id,1);error="Product added to cart.";}catch(Exception ex){error=ex.Message;}}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Saved for later</span>
+        <h1>Saved Products</h1>
+        <p>Bookmarks are independent of the cart and are not affected by starting another conversation.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="/">Search products</a>
+</div>
+
+@if (loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (products.Count == 0)
+{
+    <div class="empty-state">
+        <div class="empty-icon">☆</div>
+        <h3>No saved products yet</h3>
+        <p>Use the Save button on any product card.</p>
+        <a href="/" class="btn btn-primary">Search products</a>
+    </div>
+}
+else
+{
+    <div class="product-grid">
+        @foreach (var p in products)
+        {
+            <article class="product-tile animate-in">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <span class="badge-soft">@p.CategoryName</span>
+                    <button class="btn btn-sm btn-link text-danger p-0" @onclick="() => Remove(p.ProductId)">Remove</button>
+                </div>
+                <h5>@p.Name</h5>
+                <p class="summary">@p.Summary</p>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <span class="price">@p.Price.ToString("N0")</span>
+                    <button class="btn btn-primary btn-sm" @onclick="() => Add(p.ProductId)" disabled="@(p.StockCount <= 0)">Add to cart</button>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-warning mt-3">@error</div>
+}
+
+@code {
+    private List<ProductCard> products = [];
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await AuthStateProvider.GetAuthenticationStateAsync();
+        products = (await Shopping.GetBookmarksAsync(s.User)).ToList();
+        loading = false;
+    }
+
+    private async Task Remove(int id)
+    {
+        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await Shopping.RemoveBookmarkAsync(s.User, id); products.RemoveAll(x => x.ProductId == id); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task Add(int id)
+    {
+        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await Shopping.AddToCartAsync(s.User, id, 1); error = "Product added to cart."; }
+        catch (Exception ex) { error = ex.Message; }
+    }
 }

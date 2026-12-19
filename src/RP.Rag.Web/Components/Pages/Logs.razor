@@ -1,0 +1,204 @@
+@page "/logs"
+@page "/logs/{TraceId:guid}"
+@attribute [Authorize]
+@using RP.Rag.Application.Tracing
+@using RP.Rag.Application.Tracing.Models
+@inject IAssistantTraceService Traces
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Activity Logs</PageTitle>
+
+@if (TraceId is null)
+{
+    <div class="page-heading">
+        <div>
+            <span class="eyebrow">Full observability</span>
+            <h1>Activity Logs</h1>
+            <p>Every assistant request is recorded step by step, including the final context sent to the model.</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/memory">View memory</a>
+    </div>
+
+    @if (loading)
+    {
+        <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    }
+    else if (traces.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">📜</div>
+            <h3>No traces yet</h3>
+            <p>Ask the assistant a question and the full pipeline trace will appear here.</p>
+            <a class="btn btn-primary" href="/conversations">Start a conversation</a>
+        </div>
+    }
+    else
+    {
+        <div class="trace-list">
+            @foreach (var trace in traces)
+            {
+                <a class="trace-row animate-in" href="/logs/@trace.Id">
+                    <span class="status-dot @(trace.Succeeded ? (trace.IsBlocked ? "blocked" : "ok") : "error")"></span>
+                    <span class="trace-question">@trace.Question</span>
+                    <span class="trace-meta">@trace.StepCount steps</span>
+                    <span class="trace-meta">@trace.TookMs ms</span>
+                    <span class="trace-meta">@(trace.Model ?? "—")</span>
+                    <span class="trace-meta">@trace.CreatedAt.ToLocalTime().ToString("MM/dd HH:mm:ss")</span>
+                </a>
+            }
+        </div>
+    }
+}
+else if (detail is null)
+{
+    <div class="alert alert-warning">Trace not found. <a href="/logs">Back to logs</a></div>
+}
+else
+{
+    <div class="page-heading">
+        <div>
+            <a href="/logs" class="eyebrow">← All logs</a>
+            <h1>@detail.Question</h1>
+            <div class="d-flex gap-2 flex-wrap mt-2">
+                <span class="badge-soft @(detail.Succeeded ? (detail.IsBlocked ? "warning" : "success") : "danger")">
+                    @(detail.Succeeded ? (detail.IsBlocked ? "Blocked" : "Succeeded") : "Failed")
+                </span>
+                <span class="chip">@detail.TookMs ms</span>
+                <span class="chip">@(detail.Model ?? "no model")</span>
+                <span class="chip">@detail.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</span>
+                @if (detail.ConversationId is not null)
+                {
+                    <a class="chip" href="/chat/@detail.ConversationId">open conversation</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="trace-detail">
+        @if (!string.IsNullOrWhiteSpace(detail.BlockReason))
+        {
+            <div class="alert alert-warning mb-0"><strong>Block reason:</strong> @detail.BlockReason</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(detail.Error))
+        {
+            <div class="alert alert-danger mb-0"><strong>Error:</strong> @detail.Error</div>
+        }
+
+        <div class="memory-section">
+            <h3>Answer</h3>
+            <div class="markdown-body">
+                @if (!string.IsNullOrWhiteSpace(detail.Answer))
+                {
+                    <MarkdownViewer Content="@detail.Answer" />
+                }
+                else
+                {
+                    <span class="muted">No answer was produced.</span>
+                }
+            </div>
+        </div>
+
+        <div class="memory-section">
+            <h3>Pipeline steps <span class="badge-soft">@detail.Steps.Count</span></h3>
+            <div class="step-list">
+                @foreach (var step in detail.Steps)
+                {
+                    <div class="step-item">
+                        <span class="step-dot"></span>
+                        <div>
+                            <div class="step-name">@step.Name</div>
+                            @if (!string.IsNullOrWhiteSpace(step.Detail))
+                            {
+                                <div class="step-detail">@step.Detail</div>
+                            }
+                        </div>
+                        <span class="step-ms">@step.DurationMs ms</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (detail.ToolCalls.Count > 0)
+        {
+            <div class="memory-section">
+                <h3>Tool calls <span class="badge-soft">@detail.ToolCalls.Count</span></h3>
+                <div class="step-list">
+                    @foreach (var call in detail.ToolCalls)
+                    {
+                        <div class="step-item">
+                            <span class="status-dot @(call.Succeeded ? "ok" : "error")" style="margin-top:.35rem"></span>
+                            <div>
+                                <div class="step-name">@call.Name</div>
+                                <div class="step-detail">args: <code>@call.ArgumentsJson</code></div>
+                                @if (!string.IsNullOrWhiteSpace(call.ResultPreview))
+                                {
+                                    <div class="step-detail">result: @call.ResultPreview</div>
+                                }
+                            </div>
+                            <span class="step-ms">@call.DurationMs ms</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="memory-section">
+            <h3>Final context sent to the model</h3>
+            @if (string.IsNullOrWhiteSpace(detail.SystemPrompt) && string.IsNullOrWhiteSpace(detail.UserPrompt))
+            {
+                <p class="muted mb-0">No model call was made for this request.</p>
+            }
+            else
+            {
+                <details class="mb-3" open>
+                    <summary class="section-title" style="cursor:pointer">User prompt (final context)</summary>
+                    <pre class="code-block">@detail.UserPrompt</pre>
+                </details>
+                <details>
+                    <summary class="section-title" style="cursor:pointer">System prompt</summary>
+                    <pre class="code-block">@detail.SystemPrompt</pre>
+                </details>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(detail.AgentTranscriptJson))
+        {
+            <div class="memory-section">
+                <h3>Agent transcript</h3>
+                <details>
+                    <summary class="section-title" style="cursor:pointer">Message transcript (JSON)</summary>
+                    <pre class="code-block">@detail.AgentTranscriptJson</pre>
+                </details>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? TraceId { get; set; }
+
+    private List<AssistantTraceSummary> traces = new();
+    private AssistantTraceDetails? detail;
+    private bool loading = true;
+    private string? userId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        detail = null;
+        traces = new();
+
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        userId = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            if (TraceId is null)
+                traces = (await Traces.GetRecentAsync(userId, take: 100)).ToList();
+            else
+                detail = await Traces.GetAsync(userId, TraceId.Value);
+        }
+
+        loading = false;
+    }
+}

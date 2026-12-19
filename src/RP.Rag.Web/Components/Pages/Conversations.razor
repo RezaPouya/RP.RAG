@@ -4,30 +4,48 @@
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthStateProvider
 
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>My Conversations</h2>
-    <button class="btn btn-success" @onclick="CreateNew">New Conversation</button>
+<PageTitle>Conversations</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Your history</span>
+        <h1>Conversations</h1>
+        <p>Every conversation keeps its messages, distilled memory, and full request traces.</p>
+    </div>
+    <button class="btn btn-primary" @onclick="CreateNew">+ New conversation</button>
 </div>
 
 @if (isLoading)
 {
-    <div class="text-center"><span class="spinner-border"></span></div>
+    <div class="text-center py-5"><span class="spinner-border text-primary"></span></div>
 }
 else if (conversations.Count == 0)
 {
-    <div class="alert alert-warning">You don't have any conversations yet.</div>
+    <div class="empty-state">
+        <div class="empty-icon">💬</div>
+        <h3>No conversations yet</h3>
+        <p>Start a conversation to ask about products and build your memory.</p>
+        <button class="btn btn-primary" @onclick="CreateNew">Start a conversation</button>
+    </div>
 }
 else
 {
-    <div class="list-group">
+    <div class="conv-grid">
         @foreach (var conv in conversations)
         {
-            <a href="/chat/@conv.ConversationId" class="list-group-item list-group-item-action">
-                <div class="d-flex justify-content-between">
-                    <h5 class="mb-1">Conversation @conv.ConversationId.ToString()[..8]</h5>
-                    <small>@conv.UpdatedAt.ToString("yyyy/MM/dd HH:mm")</small>
+            <a href="/chat/@conv.ConversationId" class="conv-card animate-in">
+                <div class="conv-title">
+                    <span>@Title(conv)</span>
+                    <span class="badge-soft neutral">@conv.MessageCount msgs</span>
                 </div>
-                <p class="mb-1">Message Count: @conv.MessageCount</p>
+                <div class="conv-excerpt">@Preview(conv)</div>
+                <div class="conv-meta d-flex justify-content-between align-items-center">
+                    <span>@conv.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                    @if ((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0) > 0)
+                    {
+                        <span class="badge-soft">@((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0)) memory</span>
+                    }
+                </div>
             </a>
         }
     </div>
@@ -56,5 +74,20 @@ else
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
         return authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
     }
-}
 
+    private static string Title(ConversationDetails conv)
+    {
+        var firstUser = conv.Messages.FirstOrDefault(m => m.Role.Equals("user", StringComparison.OrdinalIgnoreCase));
+        var text = firstUser?.Content?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return $"Conversation {conv.ConversationId.ToString()[..8]}";
+        return text.Length <= 46 ? text : text[..46] + "…";
+    }
+
+    private static string Preview(ConversationDetails conv)
+    {
+        var last = conv.Messages.LastOrDefault();
+        var text = last?.Content?.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return "No messages yet.";
+        return text.Length <= 140 ? text : text[..140] + "…";
+    }
+}

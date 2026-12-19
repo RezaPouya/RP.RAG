@@ -25,28 +25,44 @@ public sealed class ConversationDistillationWorker(IServiceScopeFactory scopeFac
                 var memoryService = scope.ServiceProvider.GetRequiredService<IConversationMemoryService>();
 
                 // Find conversations that have enough new messages to trigger distillation
-                var pendingIds = await db.Conversations
+                var pending = await db.Conversations
                     .Where(c => c.MessageCount - c.DistilledThroughSequence >= _options.DistillAfterMessageCount)
-                    .Select(c => c.Id)
+                    .Select(c => new { c.Id, c.UserId })
                     .ToListAsync(stoppingToken);
 
-                if (pendingIds.Count > 0)
+                if (pending.Count > 0)
                 {
-                    logger.LogInformation("Distilling {Count} conversations in background.", pendingIds.Count);
+                    logger.LogInformation("Distilling {Count} conversations in background.", pending.Count);
                 }
 
-                foreach (var id in pendingIds)
+                var userMemory = scope.ServiceProvider.GetRequiredService<IUserMemoryService>();
+                var touchedUsers = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var item in pending)
                 {
                     if (stoppingToken.IsCancellationRequested) break;
 
                     try
                     {
                         // Reuses your existing LLM extraction logic safely in the background
-                        await memoryService.DistillIfNeededAsync(id, stoppingToken);
+                        await memoryService.DistillIfNeededAsync(item.Id, stoppingToken);
+                        touchedUsers.Add(item.UserId);
                     }
                     catch (Exception ex)
                     {
-                        logger.LogError(ex, "Failed to distill conversation {ConversationId}.", id);
+                        logger.LogError(ex, "Failed to distill conversation {ConversationId}.", item.Id);
+                    }
+                }
+
+                foreach (var userId in touchedUsers)
+                {
+                    try
+                    {
+                        await userMemory.RefreshAsync(userId, stoppingToken);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Failed to refresh user memory for {UserId}.", userId);
                     }
                 }
             }

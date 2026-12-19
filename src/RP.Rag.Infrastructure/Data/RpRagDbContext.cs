@@ -18,6 +18,8 @@ public sealed class RpRagDbContext(DbContextOptions<RpRagDbContext> options)
     public DbSet<ProductDocument> Documents => Set<ProductDocument>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
+    public DbSet<AssistantTrace> AssistantTraces => Set<AssistantTrace>();
+    public DbSet<UserMemory> UserMemories => Set<UserMemory>();
 
     public DbSet<ShoppingCart> ShoppingCarts => Set<ShoppingCart>();
     public DbSet<ShoppingCartItem> ShoppingCartItems => Set<ShoppingCartItem>();

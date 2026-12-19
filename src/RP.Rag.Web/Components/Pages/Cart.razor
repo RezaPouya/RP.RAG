@@ -4,35 +4,105 @@
 @inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>Shopping Cart</PageTitle>
-<div class="page-heading d-flex justify-content-between align-items-center mb-4">
-    <div><span class="eyebrow">Your order</span><h1>Shopping Cart</h1><p>Review the products you selected and change their quantities.</p></div>
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Your order</span>
+        <h1>Shopping Cart</h1>
+        <p>Review the products you selected and change their quantities.</p>
+    </div>
     <a class="btn btn-outline-secondary" href="/">Continue searching</a>
 </div>
-@if (loading) { <div class="text-center py-5"><div class="spinner-border text-primary"></div></div> }
-else if (cart is null || cart.Items.Count == 0) { <div class="empty-state"><div class="empty-icon">🛒</div><h3>Your cart is empty</h3><p>Add products from the search page or from a conversation.</p><a class="btn btn-primary" href="/">Browse products</a></div> }
-else {
-    <div class="row g-4">
-        <div class="col-lg-8">
-            @foreach (var item in cart.Items) {
-                <div class="cart-line card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
-                    <div class="product-avatar">@item.Name[..Math.Min(1,item.Name.Length)]</div>
-                    <div class="flex-grow-1"><h5>@item.Name</h5><div class="text-muted small">@item.Sku</div><div class="small mt-1">Current price: @item.UnitPrice.ToString("N0")</div>
-                    @if(item.PriceChanged){<div class="small text-warning">The price changed after this item was added (previous price: @item.AddedUnitPrice.ToString("N0"))</div>}</div>
-                    <div class="quantity-control"><button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity - 1)" disabled="@(item.Quantity <= 1 || busy)">−</button><span>@item.Quantity</span><button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity + 1)" disabled="@(item.Quantity >= item.StockCount || busy)">+</button></div>
-                    <div class="line-total">@item.LineTotal.ToString("N0")</div>
-                    <button class="btn btn-sm btn-outline-danger" title="Remove" @onclick="() => Remove(item.ProductId)" disabled="@busy">Remove</button>
-                </div></div>
-            }
-        </div>
-        <div class="col-lg-4"><div class="summary-card card"><div class="card-body"><h4>Cart Summary</h4><div class="d-flex justify-content-between my-3"><span>Items</span><strong>@cart.TotalQuantity</strong></div><div class="d-flex justify-content-between total-row"><span>Current total</span><strong>@cart.Total.ToString("N0")</strong></div><p class="text-muted small mt-3">Final price and stock are checked again at checkout. No payment happens at this step.</p><button class="btn btn-primary w-100" disabled>Proceed to checkout (next phase)</button></div></div></div>
+
+@if (loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (cart is null || cart.Items.Count == 0)
+{
+    <div class="empty-state">
+        <div class="empty-icon">🛒</div>
+        <h3>Your cart is empty</h3>
+        <p>Add products from the search page or from a conversation.</p>
+        <a class="btn btn-primary" href="/">Browse products</a>
     </div>
 }
-@if (!string.IsNullOrWhiteSpace(error)) { <div class="alert alert-warning mt-3">@error</div> }
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-8">
+            @foreach (var item in cart.Items)
+            {
+                <div class="cart-line card mb-3">
+                    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                        <div class="product-avatar">@item.Name[..Math.Min(1, item.Name.Length)]</div>
+                        <div class="flex-grow-1">
+                            <h5>@item.Name</h5>
+                            <div class="text-muted small">@item.Sku</div>
+                            <div class="small mt-1">Current price: @item.UnitPrice.ToString("N0")</div>
+                            @if (item.PriceChanged)
+                            {
+                                <div class="small text-warning">The price changed after this item was added (previous price: @item.AddedUnitPrice.ToString("N0"))</div>
+                            }
+                        </div>
+                        <div class="quantity-control">
+                            <button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity - 1)" disabled="@(item.Quantity <= 1 || busy)">−</button>
+                            <span>@item.Quantity</span>
+                            <button class="btn btn-light" @onclick="() => Change(item.ProductId, item.Quantity + 1)" disabled="@(item.Quantity >= item.StockCount || busy)">+</button>
+                        </div>
+                        <div class="line-total">@item.LineTotal.ToString("N0")</div>
+                        <button class="btn btn-sm btn-outline-danger" title="Remove" @onclick="() => Remove(item.ProductId)" disabled="@busy">Remove</button>
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="col-lg-4">
+            <div class="summary-card card">
+                <div class="card-body">
+                    <h4>Cart Summary</h4>
+                    <div class="d-flex justify-content-between my-3"><span>Items</span><strong>@cart.TotalQuantity</strong></div>
+                    <div class="d-flex justify-content-between total-row"><span>Current total</span><strong>@cart.Total.ToString("N0")</strong></div>
+                    <p class="text-muted small mt-3">Final price and stock are checked again at checkout. No payment happens at this step.</p>
+                    <button class="btn btn-primary w-100" disabled>Proceed to checkout (next phase)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-warning mt-3">@error</div>
+}
+
 @code {
-    private ShoppingCartDto? cart; private bool loading=true, busy; private string? error;
+    private ShoppingCartDto? cart;
+    private bool loading = true, busy;
+    private string? error;
+
     protected override async Task OnInitializedAsync() => await Reload();
-    private async Task Reload() { var state=await AuthStateProvider.GetAuthenticationStateAsync(); cart=await Shopping.GetCartAsync(state.User); loading=false; }
-    private async Task Change(int id,int qty) { if(qty<1)return; await Run(async p=>cart=await Shopping.SetQuantityAsync(p,id,qty)); }
-    private async Task Remove(int id) => await Run(async p=>cart=await Shopping.RemoveFromCartAsync(p,id));
-    private async Task Run(Func<System.Security.Claims.ClaimsPrincipal,Task> action) { if(busy)return; busy=true; error=null; try { var s=await AuthStateProvider.GetAuthenticationStateAsync(); await action(s.User); } catch(Exception ex){error=ex.Message;} finally{busy=false;} }
+
+    private async Task Reload()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        cart = await Shopping.GetCartAsync(state.User);
+        loading = false;
+    }
+
+    private async Task Change(int id, int qty)
+    {
+        if (qty < 1) return;
+        await Run(async p => cart = await Shopping.SetQuantityAsync(p, id, qty));
+    }
+
+    private async Task Remove(int id) => await Run(async p => cart = await Shopping.RemoveFromCartAsync(p, id));
+
+    private async Task Run(Func<System.Security.Claims.ClaimsPrincipal, Task> action)
+    {
+        if (busy) return;
+        busy = true; error = null;
+        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await action(s.User); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
 }

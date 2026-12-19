@@ -1,18 +1,21 @@
+using System.Diagnostics;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using RP.Rag.Application.Ask.Models;
 using RP.Rag.Application.Agents;
+using RP.Rag.Application.Ask.Models;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Application.Guardrails;
+using RP.Rag.Application.Tracing;
+using RP.Rag.Application.Tracing.Models;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Ask;
 using RP.RAG.Application.Ask;
 using RP.RAG.Application.Catalog;
 using RP.RAG.Application.Search;
-using System.Diagnostics;
-using System.Text.RegularExpressions;
 
 namespace RP.RAG.Infrastructure.Ask;
 
@@ -24,11 +27,14 @@ public sealed class AskService(
     IOptions<AgentOptions> agentOptions,
     IPromptGuardrail promptGuardrail,
     IConversationMemoryService conversationMemory,
+    IUserMemoryService userMemoryService,
+    IAssistantTraceService traceService,
     PromptBuilder prompts,
     IOptions<AskOptions> options,
     ILogger<AskService> logger) : IAskService
 {
     private static readonly Regex UrlPattern = new(@"(https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<AskResponse> AskAsync(
         ClaimsPrincipal user,
@@ -48,164 +54,324 @@ public sealed class AskService(
         var useAgent = agentOptions.Value.Enabled;
         var sw = Stopwatch.StartNew();
 
-        if (string.IsNullOrWhiteSpace(question))
+        var steps = new List<TraceStep>();
+        var toolCalls = new List<TraceToolCall>();
+        long lastMark = 0;
+
+        void AddStep(string name, string? detail = null)
         {
-            throw new ArgumentException("Question cannot be empty.", nameof(question));
+            var now = sw.ElapsedMilliseconds;
+            steps.Add(new TraceStep(name, DateTime.UtcNow, now - lastMark, detail));
+            lastMark = now;
         }
 
-        question = question.Trim();
+        Guid activeConversationId = default;
+        string? systemPrompt = null;
+        string? userPrompt = null;
+        string? agentTranscriptJson = null;
+        string? modelName = null;
 
-        if (question.Length > opts.MaxQuestionLength)
+        try
         {
-            question = question[..opts.MaxQuestionLength];
-        }
-
-        ConversationMemory memory;
-
-        if (conversationId is null)
-        {
-            var created = await conversationMemory.CreateAsync(userId, ct);
-            memory = new ConversationMemory(created.ConversationId, created.MessageCount, created.DistilledMemory, []);
-        }
-        else
-        {
-            var conversation = await conversationMemory.GetAsync(userId, conversationId.Value, ct)
-                ?? throw new KeyNotFoundException($"Conversation '{conversationId}' was not found.");
-
-            memory = await conversationMemory.GetMemoryAsync(conversationId.Value, ct)
-                ?? throw new KeyNotFoundException($"Conversation '{conversationId}' was not found.");
-        }
-
-        var activeConversationId = memory.ConversationId;
-
-        // 1. Laya Guardrail Check
-        var guardrailResult = await promptGuardrail.EvaluateAsync(question, ct);
-
-        if (!guardrailResult.IsAllowed)
-        {
-            logger.LogWarning("Question blocked by Laya guardrail: {Reason}", guardrailResult.BlockReason);
-
-            await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.User, question, productIds: null, cancellationToken: ct);
-            var blockedCount = await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.Assistant, "I cannot assist with that request.", productIds: null, cancellationToken: ct);
-
-            return new AskResponse
+            if (string.IsNullOrWhiteSpace(question))
             {
-                ConversationId = activeConversationId,
-                ConversationCount = blockedCount,
-                Question = question,
-                Answer = "I cannot assist with that request.",
-                IsBlocked = true,
-                BlockReason = guardrailResult.BlockReason,
-                TookMs = sw.ElapsedMilliseconds,
-                Products = [],
-                Sources = []
-            };
-        }
+                throw new ArgumentException("Question cannot be empty.", nameof(question));
+            }
 
-        // 2. Save User Message (FIXED TYPO HERE)
-        await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.User, question, productIds: null, cancellationToken: ct);
+            question = question.Trim();
 
-        // 3. Hybrid Retrieval
-        var retrieval = await hybrid.RetrieveAsync(
-            question,
-            topProducts ?? opts.TopProducts,
-            opts.ChunksPerProduct,
-            onlyActive: true,
-            ct);
-
-        var cards = await catalogService.GetCardsAsync(retrieval.ProductIds, onlyActive: true, ct);
-
-        var products = retrieval.ProductIds
-            .Where(cards.ContainsKey)
-            .Select(id => cards[id])
-            .ToList();
-
-        // When Agent mode is disabled, preserve the original no-results fast path.
-        // In Agent mode we still call the model with tools: a user may ask to inspect or update
-        // their cart even when catalog retrieval finds no matching products.
-        if (products.Count == 0 && !useAgent)
-        {
-            var noResultsCount = await conversationMemory.AddMessageAsync(
-                activeConversationId, ConversationMessageRole.Assistant, opts.NoResultsAnswer, productIds: null, cancellationToken: ct);
-
-            return new AskResponse
+            if (question.Length > opts.MaxQuestionLength)
             {
-                ConversationId = activeConversationId,
-                ConversationCount = noResultsCount,
-                Question = question,
-                Answer = opts.NoResultsAnswer,
-                TookMs = sw.ElapsedMilliseconds,
-                Products = [],
-                Sources = []
-            };
-        }
+                question = question[..opts.MaxQuestionLength];
+            }
 
-        // 5. Filter Chunks & Build Prompt
-        var productIds = products.Select(p => p.ProductId).ToList();
-        var productIdsSet = productIds.ToHashSet();
+            AddStep("request.received", $"questionLength={question.Length}, agentMode={useAgent}");
 
-        var chunks = retrieval.Chunks
-            .Where(c => productIdsSet.Contains(c.ProductId))
-            .ToList();
+            // 1. Load conversation memory
+            ConversationMemory memory;
 
-        var userPrompt = prompts.BuildUserPrompt(question, products, chunks, memory);
+            if (conversationId is null)
+            {
+                var created = await conversationMemory.CreateAsync(userId, ct);
+                memory = new ConversationMemory(created.ConversationId, created.MessageCount, created.DistilledMemory, []);
+            }
+            else
+            {
+                var conversation = await conversationMemory.GetAsync(userId, conversationId.Value, ct)
+                    ?? throw new KeyNotFoundException($"Conversation '{conversationId}' was not found.");
 
-        // 6. Generate answer. Agent mode receives the trusted principal separately from model input.
-        string raw;
-        string modelName;
-        if (useAgent)
-        {
-            if (products.Count == 0)
-                userPrompt = "No matching catalog products were retrieved for this question. Do not invent product results. " + userPrompt;
+                memory = await conversationMemory.GetMemoryAsync(conversationId.Value, ct)
+                    ?? throw new KeyNotFoundException($"Conversation '{conversationId}' was not found.");
+            }
 
-            var execution = await agentOrchestrator.ExecuteAsync(user, prompts.SystemPrompt, userPrompt, ct);
-            raw = execution.Answer;
-            modelName = execution.ModelName;
-            logger.LogInformation("Agent completed with {ToolCalls} tool calls using model {Model}.",
-                execution.ToolCallCount, execution.ModelName);
-        }
-        else
-        {
-            IAnswerGenerator generator = generatorResolver.Resolve();
-            raw = await generator.GenerateAsync(prompts.SystemPrompt, userPrompt, ct);
-            modelName = generator.ModelName;
-        }
+            activeConversationId = memory.ConversationId;
 
-        var answer = UrlPattern.Replace(raw, "").Trim();
+            AddStep("memory.loaded",
+                $"conversationId={activeConversationId}, messageCount={memory.MessageCount}, recent={memory.RecentMessages.Count}, semantic={memory.SemanticFacts?.Count ?? 0}, episodic={memory.Episodes?.Count ?? 0}");
 
-        // 7. Save Assistant Message WITH Product IDs for history reconstruction
-        var conversationCount = await conversationMemory.AddMessageAsync(
-            activeConversationId, ConversationMessageRole.Assistant, answer, productIds: productIds.Count > 0 ? productIds : null, cancellationToken: ct);
+            // 2. Laya Guardrail Check
+            var guardrailResult = await promptGuardrail.EvaluateAsync(question, ct);
+            AddStep("guardrail.evaluated", $"allowed={guardrailResult.IsAllowed}, reason={guardrailResult.BlockReason}");
 
-        sw.Stop();
+            if (!guardrailResult.IsAllowed)
+            {
+                logger.LogWarning("Question blocked by Laya guardrail: {Reason}", guardrailResult.BlockReason);
 
-        var refByProduct = products
-            .Select((p, i) => (p.ProductId, Ref: i + 1))
-            .ToDictionary(x => x.ProductId, x => x.Ref);
+                await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.User, question, productIds: null, cancellationToken: ct);
+                var blockedCount = await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.Assistant, "I cannot assist with that request.", productIds: null, cancellationToken: ct);
+                AddStep("message.assistant.persisted", $"sequence={blockedCount}, blocked=true");
 
-        logger.LogInformation(
-            "Ask '{Question}': {Products} products, {Chunks} chunks, {Ms}ms, model={Model}",
-            question, products.Count, chunks.Count, sw.ElapsedMilliseconds, modelName);
+                sw.Stop();
+                var blockedTraceId = await traceService.RecordAsync(new AssistantTraceRecord(
+                    userId,
+                    activeConversationId == default ? null : activeConversationId,
+                    question,
+                    "I cannot assist with that request.",
+                    null,
+                    sw.ElapsedMilliseconds,
+                    IsBlocked: true,
+                    BlockReason: guardrailResult.BlockReason,
+                    Succeeded: true,
+                    Error: null,
+                    SystemPrompt: null,
+                    UserPrompt: null,
+                    Steps: steps,
+                    ToolCalls: toolCalls,
+                    AgentTranscriptJson: null), CancellationToken.None);
 
-        return new AskResponse
-        {
-            ConversationId = activeConversationId,
-            ConversationCount = conversationCount,
-            Question = question,
-            Answer = answer,
-            Model = modelName,
-            TookMs = sw.ElapsedMilliseconds,
-            Products = products,
-            Sources = chunks
-                .Select(c => new AskSource
+                return new AskResponse
                 {
-                    ProductRef = refByProduct[c.ProductId],
-                    ProductId = c.ProductId,
-                    ChunkType = c.ChunkType,
-                    Header = c.Header
-                })
-                .ToList()
-        };
-    }
-}
+                    ConversationId = activeConversationId,
+                    ConversationCount = blockedCount,
+                    Question = question,
+                    Answer = "I cannot assist with that request.",
+                    IsBlocked = true,
+                    BlockReason = guardrailResult.BlockReason,
+                    TookMs = sw.ElapsedMilliseconds,
+                    TraceId = blockedTraceId,
+                    Products = [],
+                    Sources = []
+                };
+            }
 
+            // 3. Save User Message
+            await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.User, question, productIds: null, cancellationToken: ct);
+            AddStep("message.user.persisted");
+
+            // 4. Hybrid Retrieval
+            var retrieval = await hybrid.RetrieveAsync(
+                question,
+                topProducts ?? opts.TopProducts,
+                opts.ChunksPerProduct,
+                onlyActive: true,
+                ct);
+
+            AddStep("retrieval.completed",
+                $"products={retrieval.ProductIds.Count}, chunks={retrieval.Chunks.Count}, productIds=[{string.Join(",", retrieval.ProductIds)}]");
+
+            var cards = await catalogService.GetCardsAsync(retrieval.ProductIds, onlyActive: true, ct);
+
+            var products = retrieval.ProductIds
+                .Where(cards.ContainsKey)
+                .Select(id => cards[id])
+                .ToList();
+
+            AddStep("catalog.loaded", $"cards={products.Count}");
+
+            // When Agent mode is disabled, preserve the original no-results fast path.
+            // In Agent mode we still call the model with tools: a user may ask to inspect or update
+            // their cart even when catalog retrieval finds no matching products.
+            if (products.Count == 0 && !useAgent)
+            {
+                var noResultsCount = await conversationMemory.AddMessageAsync(
+                    activeConversationId, ConversationMessageRole.Assistant, opts.NoResultsAnswer, productIds: null, cancellationToken: ct);
+                AddStep("message.assistant.persisted", $"sequence={noResultsCount}, noResults=true");
+
+                sw.Stop();
+                var noResultsTraceId = await traceService.RecordAsync(new AssistantTraceRecord(
+                    userId,
+                    activeConversationId == default ? null : activeConversationId,
+                    question,
+                    opts.NoResultsAnswer,
+                    null,
+                    sw.ElapsedMilliseconds,
+                    IsBlocked: false,
+                    BlockReason: null,
+                    Succeeded: true,
+                    Error: null,
+                    SystemPrompt: null,
+                    UserPrompt: null,
+                    Steps: steps,
+                    ToolCalls: toolCalls,
+                    AgentTranscriptJson: null), CancellationToken.None);
+
+                return new AskResponse
+                {
+                    ConversationId = activeConversationId,
+                    ConversationCount = noResultsCount,
+                    Question = question,
+                    Answer = opts.NoResultsAnswer,
+                    TookMs = sw.ElapsedMilliseconds,
+                    TraceId = noResultsTraceId,
+                    Products = [],
+                    Sources = []
+                };
+            }
+
+            // 5. Filter Chunks & Build Prompt
+            var productIds = products.Select(p => p.ProductId).ToList();
+            var productIdsSet = productIds.ToHashSet();
+
+            var chunks = retrieval.Chunks
+                .Where(c => productIdsSet.Contains(c.ProductId))
+                .ToList();
+
+            var userMemory = await userMemoryService.GetAsync(userId, ct);
+            AddStep("user_memory.loaded", $"facts={userMemory.Facts.Count}, episodes={userMemory.Episodes.Count}");
+
+            userPrompt = prompts.BuildUserPrompt(question, products, chunks, memory, userMemory);
+            systemPrompt = prompts.SystemPrompt;
+            AddStep("prompt.built",
+                $"systemChars={systemPrompt.Length}, userChars={userPrompt.Length}, products={products.Count}, chunks={chunks.Count}");
+
+            // 6. Generate answer. Agent mode receives the trusted principal separately from model input.
+            string raw;
+            if (useAgent)
+            {
+                if (products.Count == 0)
+                    userPrompt = "No matching catalog products were retrieved for this question. Do not invent product results. " + userPrompt;
+
+                var execution = await agentOrchestrator.ExecuteAsync(user, prompts.SystemPrompt, userPrompt, ct);
+                raw = execution.Answer;
+                modelName = execution.ModelName;
+
+                if (execution.ToolExecutions is { Count: > 0 })
+                {
+                    toolCalls.AddRange(execution.ToolExecutions.Select(t => new TraceToolCall(
+                        t.Name,
+                        t.ArgumentsJson,
+                        t.Succeeded,
+                        t.DurationMs,
+                        Truncate(t.ResultContent, 2000))));
+                }
+
+                if (execution.Transcript is { Count: > 0 })
+                {
+                    agentTranscriptJson = JsonSerializer.Serialize(execution.Transcript, JsonOptions);
+                }
+
+                AddStep("llm.generation",
+                    $"model={execution.ModelName}, toolCalls={execution.ToolCallCount}, transcriptMessages={execution.Transcript?.Count ?? 0}");
+
+                logger.LogInformation("Agent completed with {ToolCalls} tool calls using model {Model}.",
+                    execution.ToolCallCount, execution.ModelName);
+            }
+            else
+            {
+                IAnswerGenerator generator = generatorResolver.Resolve();
+                raw = await generator.GenerateAsync(prompts.SystemPrompt, userPrompt, ct);
+                modelName = generator.ModelName;
+                AddStep("llm.generation", $"model={modelName}, toolCalls=0");
+            }
+
+            var answer = UrlPattern.Replace(raw, "").Trim();
+
+            // 7. Save Assistant Message WITH Product IDs for history reconstruction
+            var conversationCount = await conversationMemory.AddMessageAsync(
+                activeConversationId, ConversationMessageRole.Assistant, answer, productIds: productIds.Count > 0 ? productIds : null, cancellationToken: ct);
+            AddStep("message.assistant.persisted", $"sequence={conversationCount}");
+
+            // 8. Keep cross-conversation user memory fresh (best-effort).
+            try
+            {
+                await userMemoryService.RefreshAsync(userId, ct);
+                AddStep("user_memory.refreshed");
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not refresh user memory for {UserId}", userId);
+            }
+
+            sw.Stop();
+
+            var refByProduct = products
+                .Select((p, i) => (p.ProductId, Ref: i + 1))
+                .ToDictionary(x => x.ProductId, x => x.Ref);
+
+            var traceId = await traceService.RecordAsync(new AssistantTraceRecord(
+                userId,
+                activeConversationId == default ? null : activeConversationId,
+                question,
+                answer,
+                modelName,
+                sw.ElapsedMilliseconds,
+                IsBlocked: false,
+                BlockReason: null,
+                Succeeded: true,
+                Error: null,
+                SystemPrompt: systemPrompt,
+                UserPrompt: userPrompt,
+                Steps: steps,
+                ToolCalls: toolCalls,
+                AgentTranscriptJson: agentTranscriptJson), CancellationToken.None);
+
+            logger.LogInformation(
+                "Ask '{Question}': {Products} products, {Chunks} chunks, {Ms}ms, model={Model}, trace={TraceId}",
+                question, products.Count, chunks.Count, sw.ElapsedMilliseconds, modelName, traceId);
+
+            return new AskResponse
+            {
+                ConversationId = activeConversationId,
+                ConversationCount = conversationCount,
+                Question = question,
+                Answer = answer,
+                Model = modelName,
+                TookMs = sw.ElapsedMilliseconds,
+                TraceId = traceId,
+                Products = products,
+                Sources = chunks
+                    .Select(c => new AskSource
+                    {
+                        ProductRef = refByProduct[c.ProductId],
+                        ProductId = c.ProductId,
+                        ChunkType = c.ChunkType,
+                        Header = c.Header
+                    })
+                    .ToList()
+            };
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+
+            try
+            {
+                await traceService.RecordAsync(new AssistantTraceRecord(
+                    userId,
+                    activeConversationId == default ? null : activeConversationId,
+                    question.Trim(),
+                    null,
+                    modelName,
+                    sw.ElapsedMilliseconds,
+                    IsBlocked: false,
+                    BlockReason: null,
+                    Succeeded: false,
+                    Error: ex.Message,
+                    SystemPrompt: systemPrompt,
+                    UserPrompt: userPrompt,
+                    Steps: steps,
+                    ToolCalls: toolCalls,
+                    AgentTranscriptJson: agentTranscriptJson), CancellationToken.None);
+            }
+            catch (Exception traceEx)
+            {
+                logger.LogError(traceEx, "Failed to record an error trace for a failed ask request.");
+            }
+
+            throw;
+        }
+    }
+
+    private static string Truncate(string value, int maxLength) =>
+        value.Length <= maxLength ? value : value[..maxLength];
+}

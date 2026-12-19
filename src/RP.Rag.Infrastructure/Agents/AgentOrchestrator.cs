@@ -40,6 +40,7 @@ public sealed class AgentOrchestrator(
         var seenCallIds = new HashSet<string>(StringComparer.Ordinal);
         var executedToolSignatures = new HashSet<string>(StringComparer.Ordinal);
         var executedCalls = 0;
+        var toolExecutions = new List<AgentToolExecutionRecord>();
 
         for (var round = 0; round <= settings.MaxRounds; round++)
         {
@@ -56,7 +57,8 @@ public sealed class AgentOrchestrator(
                 var answer = response.Content?.Trim();
                 if (string.IsNullOrWhiteSpace(answer))
                     throw new InvalidOperationException("The Agent model returned an empty final answer.");
-                return new AgentExecutionResult(answer, model.ModelName, executedCalls);
+                messages.Add(new AgentMessage { Role = "assistant", Content = answer });
+                return new AgentExecutionResult(answer, model.ModelName, executedCalls, messages.ToList(), toolExecutions);
             }
 
             // MaxRounds limits tool-execution rounds. One additional model request is reserved
@@ -138,6 +140,13 @@ public sealed class AgentOrchestrator(
                 logger.LogInformation(
                     "Agent tool {ToolName} completed. Success={Succeeded}, DurationMs={DurationMs}",
                     call.Name, result.Succeeded, toolTimer.ElapsedMilliseconds);
+
+                toolExecutions.Add(new AgentToolExecutionRecord(
+                    call.Name,
+                    call.ArgumentsJson,
+                    result.Succeeded,
+                    toolTimer.ElapsedMilliseconds,
+                    result.Content));
 
                 string toolContent;
                 if (result.Succeeded)
