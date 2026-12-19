@@ -1,10 +1,9 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Conversations;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 
 namespace RP.Rag.Infrastructure.Conversations;
 
@@ -22,14 +21,12 @@ public sealed class ConversationDistillationWorker(IServiceScopeFactory scopeFac
             try
             {
                 using var scope = scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<RpRagDbContext>();
+                var conversations = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
                 var memoryService = scope.ServiceProvider.GetRequiredService<IConversationMemoryService>();
 
                 // Find conversations that have enough new messages to trigger distillation
-                var pending = await db.Conversations
-                    .Where(c => c.MessageCount - c.DistilledThroughSequence >= _options.DistillAfterMessageCount)
-                    .Select(c => new { c.Id, c.UserId })
-                    .ToListAsync(stoppingToken);
+                var pending = await conversations.GetPendingDistillationAsync(
+                    _options.DistillAfterMessageCount, stoppingToken);
 
                 if (pending.Count > 0)
                 {

@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Domain.Entities;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Data;
 
 namespace RP.Rag.Infrastructure.Conversations;
@@ -14,7 +14,9 @@ namespace RP.Rag.Infrastructure.Conversations;
 /// into one cross-conversation, user-scoped memory snapshot.
 /// </summary>
 public sealed class UserMemoryService(
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IUserMemoryRepository userMemories,
+    IConversationRepository conversations,
+    IUnitOfWork unitOfWork,
     IOptionsMonitor<ConversationOptions> options,
     ILogger<UserMemoryService> logger) : IUserMemoryService
 {
@@ -24,10 +26,7 @@ public sealed class UserMemoryService(
 
     public async Task<UserMemorySnapshot> GetAsync(string userId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var row = await db.UserMemories.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        var row = await userMemories.GetAsync(userId, cancellationToken);
 
         if (row is null)
             return new UserMemorySnapshot(userId, null, [], [], default, null, null);
@@ -44,24 +43,12 @@ public sealed class UserMemoryService(
 
     public async Task<UserMemorySnapshot> RefreshAsync(string userId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var conversations = await db.Conversations.AsNoTracking()
-            .Where(x => x.UserId == userId)
-            .OrderByDescending(x => x.UpdatedAt)
-            .Select(x => new
-            {
-                x.Id,
-                x.UpdatedAt,
-                x.SemanticMemoryJson,
-                x.EpisodicMemoryJson
-            })
-            .ToListAsync(cancellationToken);
+        var items = await conversations.GetByUserAsync(userId, int.MaxValue, cancellationToken);
 
         var facts = new Dictionary<string, UserMemoryFact>(StringComparer.OrdinalIgnoreCase);
         var episodes = new Dictionary<string, UserMemoryEpisode>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var conversation in conversations)
+        foreach (var conversation in items)
         {
             foreach (var item in ReadJson<SemanticMemoryItem>(conversation.SemanticMemoryJson))
             {
@@ -110,11 +97,11 @@ public sealed class UserMemoryService(
         var summary = BuildSummary(boundedFacts, boundedEpisodes);
         var now = DateTime.UtcNow;
 
-        var row = await db.UserMemories.SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        var row = await userMemories.GetAsync(userId, cancellationToken);
         if (row is null)
         {
             row = new UserMemory { UserId = userId, CreatedAt = now };
-            db.UserMemories.Add(row);
+            userMemories.Add(row);
         }
 
         row.Summary = summary;
@@ -122,7 +109,7 @@ public sealed class UserMemoryService(
         row.EpisodicMemoryJson = JsonSerializer.Serialize(boundedEpisodes, JsonOptions);
         row.UpdatedAt = now;
 
-        await db.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
             "Refreshed user memory for {UserId}: {Facts} facts, {Episodes} episodes.",
@@ -137,20 +124,18 @@ public sealed class UserMemoryService(
         string? customInstructions,
         CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
         var now = DateTime.UtcNow;
-        var row = await db.UserMemories.SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        var row = await userMemories.GetAsync(userId, cancellationToken);
         if (row is null)
         {
             row = new UserMemory { UserId = userId, CreatedAt = now };
-            db.UserMemories.Add(row);
+            userMemories.Add(row);
         }
 
         row.CustomSummary = Normalize(customSummary);
         row.CustomInstructions = Normalize(customInstructions);
         row.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new UserMemorySnapshot(
             row.UserId,
@@ -162,19 +147,15 @@ public sealed class UserMemoryService(
             row.CustomInstructions);
     }
 
-    public async Task ClearAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        await db.UserMemories.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-    }
+    public Task ClearAsync(string userId, CancellationToken cancellationToken = default) =>
+        userMemories.ClearAsync(userId, cancellationToken);
 
     public async Task<bool> RemoveFactAsync(string userId, string key, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(key))
             return false;
 
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var row = await db.UserMemories.SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        var row = await userMemories.GetAsync(userId, cancellationToken);
         if (row is null)
             return false;
 
@@ -187,7 +168,7 @@ public sealed class UserMemoryService(
         row.Summary = BuildSummary(facts, episodes);
         row.UpdatedAt = DateTime.UtcNow;
 
-        await db.SaveChangesAsync(cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
 

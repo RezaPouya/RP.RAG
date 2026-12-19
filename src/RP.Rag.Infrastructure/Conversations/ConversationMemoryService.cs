@@ -1,19 +1,17 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Domain.Entities;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Ask;
-using RP.Rag.Infrastructure.Data;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace RP.Rag.Infrastructure.Conversations;
 
 public sealed class ConversationMemoryService(
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IConversationRepository conversations,
     IAnswerGeneratorResolver generatorResolver,
     IOptionsMonitor<ConversationOptions> options,
     ILogger<ConversationMemoryService> logger) : IConversationMemoryService
@@ -37,74 +35,40 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
 
     public async Task<ConversationDetails> CreateAsync(string userId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var now = DateTime.UtcNow;
-
-        var conversation = new Conversation
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
-
-        db.Conversations.Add(conversation);
-        await db.SaveChangesAsync(cancellationToken);
+        var conversation = await conversations.CreateAsync(userId, cancellationToken);
         return ToDetails(conversation, 0, []);
     }
 
     public async Task<ConversationDetails?> GetAsync(string userId, Guid conversationId,
         CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var conversation = await db.Conversations.AsNoTracking()
-            .SingleOrDefaultAsync(x =>
-                x.Id == conversationId &&
-                x.UserId == userId,
-                cancellationToken);
+        var conversation = await conversations.GetOwnedAsync(userId, conversationId, cancellationToken);
 
         if (conversation is null)
             return null;
 
-        var messages = await db.ConversationMessages.AsNoTracking()
-            .Where(x => x.ConversationId == conversationId)
-            .OrderByDescending(x => x.Sequence)
-            .Take(100)
-            .OrderBy(x => x.Sequence)
-            .Select(ToDtoProjection())
-            .ToListAsync(cancellationToken);
+        var messages = (await conversations.GetMessagesAsync(conversationId, 100, cancellationToken))
+            .Select(ToDto)
+            .ToList();
 
-        var messageCount = await db.ConversationMessages.AsNoTracking()
-            .CountAsync(x => x.ConversationId == conversationId, cancellationToken);
+        var messageCount = await conversations.CountMessagesAsync(conversationId, cancellationToken);
 
         return ToDetails(conversation, messageCount, messages);
     }
 
     public async Task<List<ConversationDetails>> GetByUserAsync(string userId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var conversations = await db.Conversations.AsNoTracking()
-            .Where(x => x.UserId == userId)
-            .OrderByDescending(x => x.UpdatedAt)
-            .Take(50)
-            .ToListAsync(cancellationToken);
+        var items = await conversations.GetByUserAsync(userId, 50, cancellationToken);
 
         var result = new List<ConversationDetails>();
 
-        foreach (var conversation in conversations)
+        foreach (var conversation in items)
         {
-            var messages = await db.ConversationMessages.AsNoTracking()
-                .Where(x => x.ConversationId == conversation.Id)
-                .OrderByDescending(x => x.Sequence)
-                .Take(100)
-                .OrderBy(x => x.Sequence)
-                .Select(ToDtoProjection())
-                .ToListAsync(cancellationToken);
+            var messages = (await conversations.GetMessagesAsync(conversation.Id, 100, cancellationToken))
+                .Select(ToDto)
+                .ToList();
 
-            var messageCount = await db.ConversationMessages.AsNoTracking()
-                .CountAsync(x => x.ConversationId == conversation.Id, cancellationToken);
+            var messageCount = await conversations.CountMessagesAsync(conversation.Id, cancellationToken);
 
             result.Add(ToDetails(conversation, messageCount, messages));
         }
@@ -112,62 +76,17 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
         return result;
     }
 
-    public async Task<bool> DeleteAsync(string userId, Guid conversationId, CancellationToken cancellationToken = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        return await db.Conversations
-            .Where(x => x.Id == conversationId && x.UserId == userId)
-            .ExecuteDeleteAsync(cancellationToken) > 0;
-    }
+    public Task<bool> DeleteAsync(string userId, Guid conversationId, CancellationToken cancellationToken = default) =>
+        conversations.DeleteAsync(userId, conversationId, cancellationToken);
 
-    public async Task<bool> DeleteMessageAsync(string userId, Guid conversationId, int sequence, CancellationToken cancellationToken = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+    public Task<bool> DeleteMessageAsync(string userId, Guid conversationId, int sequence, CancellationToken cancellationToken = default) =>
+        conversations.DeleteMessageAsync(userId, conversationId, sequence, cancellationToken);
 
-        var conversation = await db.Conversations
-            .SingleOrDefaultAsync(x => x.Id == conversationId && x.UserId == userId, cancellationToken);
-        if (conversation is null)
-            return false;
+    public Task ClearConversationMemoryAsync(string userId, Guid conversationId, CancellationToken cancellationToken = default) =>
+        conversations.ClearMemoryAsync(userId, conversationId, cancellationToken);
 
-        var message = await db.ConversationMessages
-            .SingleOrDefaultAsync(x => x.ConversationId == conversationId && x.Sequence == sequence, cancellationToken);
-        if (message is null)
-            return false;
-
-        db.ConversationMessages.Remove(message);
-        conversation.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
-        return true;
-    }
-
-    public async Task ClearConversationMemoryAsync(string userId, Guid conversationId, CancellationToken cancellationToken = default)
-    {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        await db.Conversations
-            .Where(x => x.Id == conversationId && x.UserId == userId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.DistilledMemory, (string?)null)
-                .SetProperty(x => x.SemanticMemoryJson, (string?)null)
-                .SetProperty(x => x.EpisodicMemoryJson, (string?)null)
-                .SetProperty(x => x.DistilledThroughSequence, 0)
-                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), cancellationToken);
-    }
-
-    public async Task AddTokenUsageAsync(Guid conversationId, int promptTokens, int completionTokens, int totalTokens, CancellationToken cancellationToken = default)
-    {
-        if (promptTokens == 0 && completionTokens == 0 && totalTokens == 0)
-            return;
-
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        await db.Conversations
-            .Where(x => x.Id == conversationId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.PromptTokens, x => x.PromptTokens + promptTokens)
-                .SetProperty(x => x.CompletionTokens, x => x.CompletionTokens + completionTokens)
-                .SetProperty(x => x.TotalTokens, x => x.TotalTokens + totalTokens), cancellationToken);
-    }
+    public Task AddTokenUsageAsync(Guid conversationId, int promptTokens, int completionTokens, int totalTokens, CancellationToken cancellationToken = default) =>
+        conversations.AddTokenUsageAsync(conversationId, promptTokens, completionTokens, totalTokens, cancellationToken);
 
     public async Task<int> AddMessageAsync(
     Guid conversationId,
@@ -176,66 +95,22 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
     IReadOnlyList<int>? productIds = null,
     CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        await using var command = db.Database.GetDbConnection().CreateCommand();
-        command.Transaction = transaction.GetDbTransaction();
-        command.CommandText = "SELECT 1 FROM \"Conversations\" WHERE \"Id\" = @conversationId FOR UPDATE";
-
-        var idParameter = command.CreateParameter();
-        idParameter.ParameterName = "conversationId";
-        idParameter.Value = conversationId;
-        command.Parameters.Add(idParameter);
-
-        var lockedConversation = await command.ExecuteScalarAsync(cancellationToken);
-        var conversation = lockedConversation is null
-            ? null
-            : await db.Conversations.SingleOrDefaultAsync(x => x.Id == conversationId, cancellationToken);
-
-        if (conversation is null)
-            throw new KeyNotFoundException($"Conversation '{conversationId}' was not found.");
-
-        var sequence = conversation.MessageCount + 1;
-
-        db.ConversationMessages.Add(new ConversationMessage
-        {
-            ConversationId = conversationId,
-            Sequence = sequence,
-            Role = role.ToString().ToLowerInvariant(),
-            Content = content,
-            CreatedAt = DateTime.UtcNow,
-            ProductIdsJson = productIds is { Count: > 0 }
-                ? JsonSerializer.Serialize(productIds)
-                : null
-        });
-
-        conversation.MessageCount = sequence;
-        conversation.UpdatedAt = DateTime.UtcNow;
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        return sequence;
+        return await conversations.AddMessageAsync(
+            conversationId, role.ToString().ToLowerInvariant(), content, productIds, cancellationToken);
     }
+
     public async Task<ConversationMemory?> GetMemoryAsync(Guid conversationId,
         CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var conversation = await db.Conversations.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == conversationId, cancellationToken);
+        var conversation = await conversations.GetByIdAsync(conversationId, cancellationToken);
 
         if (conversation is null)
             return null;
 
-        var recentMessages = await db.ConversationMessages.AsNoTracking()
-            .Where(x => x.ConversationId == conversationId && x.Sequence > conversation.DistilledThroughSequence)
-            .OrderByDescending(x => x.Sequence)
-            .Take(_options.RecentMessages)
-            .OrderBy(x => x.Sequence)
-            .Select(ToDtoProjection())
-            .ToListAsync(cancellationToken);
+        var recentMessages = (await conversations.GetRecentMessagesAsync(
+                conversationId, conversation.DistilledThroughSequence, _options.RecentMessages, cancellationToken))
+            .Select(ToDto)
+            .ToList();
 
         return new ConversationMemory(
             conversation.Id,
@@ -252,10 +127,7 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
         if (_options.DistillAfterMessageCount <= 0 || _options.RecentMessages < 1)
             return;
 
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var conversation = await db.Conversations.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == conversationId, cancellationToken);
+        var conversation = await conversations.GetByIdAsync(conversationId, cancellationToken);
 
         if (conversation is null)
             return;
@@ -265,13 +137,10 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
         if (throughSequence - conversation.DistilledThroughSequence < _options.DistillAfterMessageCount)
             return;
 
-        var messages = await db.ConversationMessages.AsNoTracking()
-            .Where(x => x.ConversationId == conversationId &&
-                        x.Sequence > conversation.DistilledThroughSequence &&
-                        x.Sequence <= throughSequence)
-            .OrderBy(x => x.Sequence)
-            .Select(ToDtoProjection())
-            .ToListAsync(cancellationToken);
+        var messages = (await conversations.GetMessagesBetweenAsync(
+                conversationId, conversation.DistilledThroughSequence, throughSequence, cancellationToken))
+            .Select(ToDto)
+            .ToList();
 
         if (messages.Count == 0)
             return;
@@ -339,18 +208,16 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
 
             var distilledSummary = summary.Length == 0 ? conversation.DistilledMemory : summary;
 
-            await using var updateDb = await dbFactory.CreateDbContextAsync(cancellationToken);
+            var updated = await conversations.UpdateDistilledMemoryAsync(
+                conversationId,
+                conversation.DistilledThroughSequence,
+                distilledSummary,
+                JsonSerializer.Serialize(boundedFacts, JsonOptions),
+                JsonSerializer.Serialize(boundedEpisodes, JsonOptions),
+                throughSequence,
+                cancellationToken);
 
-            var updated = await updateDb.Conversations
-                .Where(x => x.Id == conversationId &&
-                            x.DistilledThroughSequence == conversation.DistilledThroughSequence)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.DistilledMemory, distilledSummary)
-                    .SetProperty(x => x.SemanticMemoryJson, JsonSerializer.Serialize(boundedFacts, JsonOptions))
-                    .SetProperty(x => x.EpisodicMemoryJson, JsonSerializer.Serialize(boundedEpisodes, JsonOptions))
-                    .SetProperty(x => x.DistilledThroughSequence, throughSequence), cancellationToken);
-
-            if (updated == 0)
+            if (!updated)
                 logger.LogDebug("Conversation memory for {ConversationId} was updated concurrently", conversationId);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -439,14 +306,14 @@ Do not store secrets, credentials, or sensitive personal data. Use empty arrays 
         public int EndSequence { get; init; }
     }
 
-    private static System.Linq.Expressions.Expression<Func<ConversationMessage, ConversationMessageDto>> ToDtoProjection() =>
-        message => new ConversationMessageDto(
+    private static ConversationMessageDto ToDto(ConversationMessage message) =>
+        new(
             message.Sequence,
             message.Role,
             message.Content,
             message.CreatedAt,
             message.ProductIdsJson != null
-                ? System.Text.Json.JsonSerializer.Deserialize<List<int>>(message.ProductIdsJson)
+                ? JsonSerializer.Deserialize<List<int>>(message.ProductIdsJson)
                 : null);
 
     private static ConversationDetails ToDetails(

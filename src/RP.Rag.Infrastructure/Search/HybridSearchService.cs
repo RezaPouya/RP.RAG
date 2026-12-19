@@ -1,6 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 using RP.RAG.Application.Catalog;
 using RP.RAG.Application.Search;
 using RP.RAG.Application.Search.Models;
@@ -12,7 +11,7 @@ public sealed class HybridSearchService(
     ILexicalSearch lexical,
     ISemanticSearch semantic,
     IProductCatalogService catalog,
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IProductRepository products,
     CategoryTokenIndexCache categoryIndexCache,
     ILogger<HybridSearchService> logger) : IHybridSearch
 {
@@ -33,8 +32,6 @@ public sealed class HybridSearchService(
     private const double CategoryMatchBoost = 0.020;
     private const double CategoryMismatchPenalty = 0.010;
     private const double TagMatchBoost = 0.010;
-
-    private static readonly string[] LeadChunkTypes = ["summary", "description"];
 
     public async Task<HybridRetrieval> RetrieveAsync(
         string query,
@@ -231,15 +228,7 @@ public sealed class HybridSearchService(
             .Select((id, index) => (Id: id, Rank: index + 1))
             .ToDictionary(x => x.Id, x => x.Rank);
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var rows = await db.ProductChunks
-            .AsNoTracking()
-            .Where(c => lexicalOnlyProductIds.Contains(c.ProductId))
-            .Where(c => !onlyActive || c.IsActive)
-            .Where(c => c.Ordinal == 0 && LeadChunkTypes.Contains(c.ChunkType))
-            .Select(c => new { c.Id, c.ProductId, c.ChunkType, c.Header, c.ChunkText })
-            .ToListAsync(ct);
+        var rows = await products.GetLeadChunksAsync(lexicalOnlyProductIds, onlyActive, ct);
 
         var chunks = new List<ChunkHit>(rows.Count);
 
@@ -248,7 +237,7 @@ public sealed class HybridSearchService(
             var rank = lexicalRankById.GetValueOrDefault(row.ProductId, allLexicalProductIds.Count + 1);
             var syntheticScore = 1.0 / (LexicalRankFusionK + rank);
 
-            chunks.Add(new ChunkHit(row.Id, row.ProductId, row.ChunkType, row.Header, row.ChunkText, syntheticScore));
+            chunks.Add(new ChunkHit(row.ChunkId, row.ProductId, row.ChunkType, row.Header, row.ChunkText, syntheticScore));
         }
 
         return chunks;
@@ -288,17 +277,7 @@ public sealed class HybridSearchService(
             .Distinct()
             .ToList();
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var productCategories = await db.Products
-            .AsNoTracking()
-            .Where(p => productIds.Contains(p.Id))
-            .Select(p => new
-            {
-                p.Id,
-                CategoryName = p.Category != null ? p.Category.Name : string.Empty
-            })
-            .ToDictionaryAsync(p => p.Id, p => p.CategoryName, ct);
+        var productCategories = await products.GetCategoryNamesAsync(productIds, ct);
 
         var adjusted = new List<ChunkHit>(fused.Count);
 
@@ -333,12 +312,7 @@ public sealed class HybridSearchService(
             .Distinct()
             .ToList();
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var knownTagNames = await db.Tags
-            .AsNoTracking()
-            .Select(t => t.Name)
-            .ToListAsync(ct);
+        var knownTagNames = await products.GetAllTagNamesAsync(ct);
 
         if (knownTagNames.Count == 0)
         {
@@ -362,17 +336,7 @@ public sealed class HybridSearchService(
             "Tag signal: matched query tags [{Tags}]",
             string.Join(", ", queryTags));
 
-        var productTags = await db.ProductTags
-            .AsNoTracking()
-            .Where(pt => productIds.Contains(pt.ProductId))
-            .Select(pt => new { pt.ProductId, TagName = pt.Tag.Name })
-            .ToListAsync(ct);
-
-        var tagsByProduct = productTags
-            .GroupBy(pt => pt.ProductId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Select(x => x.TagName).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var tagsByProduct = await products.GetTagsByProductAsync(productIds, ct);
 
         var adjusted = new List<ChunkHit>(fused.Count);
 
@@ -417,13 +381,7 @@ public sealed class HybridSearchService(
             .Distinct()
             .ToList();
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var productNames = await db.Products
-            .AsNoTracking()
-            .Where(p => productIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name })
-            .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var productNames = await products.GetNamesAsync(productIds, ct);
 
         var boosted = new List<ChunkHit>(fused.Count);
 

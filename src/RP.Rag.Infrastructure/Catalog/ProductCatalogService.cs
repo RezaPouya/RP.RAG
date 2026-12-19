@@ -1,10 +1,9 @@
-using Microsoft.EntityFrameworkCore;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 using RP.RAG.Application.Catalog;
 
 namespace RP.RAG.Infrastructure.Catalog;
 
-public sealed class ProductCatalogService(RpRagDbContext db) : IProductCatalogService
+public sealed class ProductCatalogService(IProductRepository products) : IProductCatalogService
 {
     public async Task<IReadOnlyDictionary<int, ProductCard>> GetCardsAsync(IReadOnlyCollection<int> productIds,
         bool onlyActive = true, CancellationToken ct = default)
@@ -12,27 +11,22 @@ public sealed class ProductCatalogService(RpRagDbContext db) : IProductCatalogSe
         if (productIds.Count == 0)
             return new Dictionary<int, ProductCard>();
 
-        var ids = productIds.ToList();
+        var details = await products.GetWithDetailsAsync(productIds, onlyActive, ct);
 
-        var cards = await db.Products
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.Id))
-            .Where(p => !onlyActive || p.IsActive)
-            .Select(p => new ProductCard
+        return details.Values.ToDictionary(
+            p => p.Id,
+            p => new ProductCard
             {
                 ProductId = p.Id,
                 Sku = p.SKU,
                 Name = p.Name,
                 Summary = p.Summary,
-                CategoryName = p.Category.Name,
+                CategoryName = p.Category?.Name ?? string.Empty,
                 Tags = p.ProductTags.Select(pt => pt.Tag.Name).ToList(),
                 Price = p.Price,
                 StockCount = p.StockCount,
                 IsActive = p.IsActive
-            })
-            .ToListAsync(ct);
-
-        return cards.ToDictionary(c => c.ProductId);
+            });
     }
 }
 

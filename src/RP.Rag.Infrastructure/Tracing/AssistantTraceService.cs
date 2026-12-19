@@ -1,16 +1,17 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Tracing;
 using RP.Rag.Application.Tracing.Models;
 using RP.Rag.Domain.Entities;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Data;
 
 namespace RP.Rag.Infrastructure.Tracing;
 
 public sealed class AssistantTraceService(
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IAssistantTraceRepository traces,
+    IUnitOfWork unitOfWork,
     IOptionsMonitor<TracingOptions> options,
     ILogger<AssistantTraceService> logger) : IAssistantTraceService
 {
@@ -48,9 +49,8 @@ public sealed class AssistantTraceService(
 
         try
         {
-            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            db.AssistantTraces.Add(trace);
-            await db.SaveChangesAsync(cancellationToken);
+            traces.Add(trace);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -68,10 +68,7 @@ public sealed class AssistantTraceService(
 
     public async Task<AssistantTraceDetails?> GetAsync(string userId, Guid traceId, CancellationToken cancellationToken = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var trace = await db.AssistantTraces.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == traceId && x.UserId == userId, cancellationToken);
+        var trace = await traces.GetAsync(userId, traceId, cancellationToken);
 
         if (trace is null)
             return null;
@@ -108,29 +105,7 @@ public sealed class AssistantTraceService(
     {
         take = Math.Clamp(take <= 0 ? _options.RecentTake : take, 1, 200);
 
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        var query = db.AssistantTraces.AsNoTracking().Where(x => x.UserId == userId);
-        if (conversationId is not null)
-            query = query.Where(x => x.ConversationId == conversationId);
-
-        var rows = await query
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(take)
-            .Select(x => new
-            {
-                x.Id,
-                x.ConversationId,
-                x.CreatedAt,
-                x.Question,
-                x.Model,
-                x.TookMs,
-                x.IsBlocked,
-                x.Succeeded,
-                x.StepsJson,
-                x.TotalTokens
-            })
-            .ToListAsync(cancellationToken);
+        var rows = await traces.GetRecentAsync(userId, conversationId, take, cancellationToken);
 
         return rows
             .Select(x => new AssistantTraceSummary(

@@ -1,8 +1,8 @@
 # RP.RAG
 
-**RP.RAG** is a small, end-to-end Retrieval-Augmented Generation (RAG) backend for an online product catalog. It is a learning and reference project for exploring lexical search, vector-based semantic search, hybrid retrieval, grounded LLM answers, and probabilistic guardrails in a .NET application.
+**RP.RAG** is a small, end-to-end Retrieval-Augmented Generation (RAG) backend for an online product catalog. It is a learning and reference project for exploring lexical search, vector-based semantic search, hybrid retrieval, grounded LLM answers, and deterministic guardrails in a .NET application.
 
-The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, Elasticsearch, Ollama, Laya, and GapGPT**. The Web configuration defaults to online DeepSeek generation through GapGPT with `deepseek-v4.1-flash`; Ollama remains the embedding provider and a configurable generation fallback.
+The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, Elasticsearch, Ollama, and GapGPT**. The Web configuration defaults to online DeepSeek generation through GapGPT with `deepseek-v4.1-flash`; Ollama remains the embedding provider and a configurable generation fallback.
 
 > **Project status:** This is an experimental learning/reference implementation, not a production-ready search platform. It uses seed/demo catalog data, and deep performance optimization has not been a primary focus. Retrieval quality, LLM output quality, prompt-injection resistance, and operational security must be evaluated for the target catalog and deployment.
 
@@ -15,7 +15,7 @@ The current implementation uses **.NET 10, ASP.NET Core, PostgreSQL + pgvector, 
 - **Grounded answer generation** using retrieved catalog data and a configurable generation provider.
 - **Database-backed product cards and source references:** product facts are loaded from PostgreSQL rather than being invented by the language model.
 - **Background indexing and embedding workers** that track changes and retry failed processing.
-- **Laya guardrails at three stages:** incoming-question assessment, retrieved-chunk relevance/injection assessment, and a final assembled-prompt check before the LLM call.
+- **Deterministic rule-based input guardrail:** compiled patterns check jailbreak, prompt-injection, restricted-content, out-of-scope coding, external-source markers, and out-of-scope topics before retrieval and generation.
 - **Separate Markdown policies** for assistant boundaries (`Software Factory/Rules/guardrails.md`) and response presentation (`Software Factory/Rules/response-style.md`).
 - **Seed data and labeled search queries** for repeatable local experiments.
 
@@ -43,7 +43,7 @@ The indexer seeds the relational catalog, processes pending product synchronizat
 
 ```mermaid
 flowchart TD
-    A[Question from API client] --> B[Laya: incoming-question guardrail]
+    A[Question from API client] --> B[Deterministic input guardrail]
     B -->|Blocked| X[Return blocked response / HTTP 403]
     B -->|Allowed| C[Hybrid retrieval]
     C --> D[Elasticsearch lexical search]
@@ -53,17 +53,14 @@ flowchart TD
     F --> G[Load product cards from PostgreSQL]
     G --> H{Any matching products?}
     H -->|No| I[Configured no-results answer\nSkip LLM generation]
-    H -->|Yes| J[Laya: evaluate chunk relevance\nand prompt-injection risk]
-    J --> K[Keep eligible chunks]
+    H -->|Yes| K[Keep eligible chunks]
     K --> L[Build prompt from embedded rules,\nproduct cards, excerpts, and question]
-    L --> M[Laya: final assembled-prompt check]
-    M -->|Blocked| Y[Return blocked response / HTTP 403]
-    M -->|Allowed| N[Ollama or DeepSeek LLM]
+    L --> N[Ollama or DeepSeek LLM]
     N --> O[Strip URLs from generated answer]
     O --> P[Return answer, product cards,\nsource metadata, model, elapsed time]
 ```
 
-**Important:** RRF combines the lexical and semantic rankings. Laya does **not** re-weight the RRF scores; it classifies retrieved chunks for relevance and possible prompt injection, and the application filters chunks based on those decisions.
+**Important:** RRF combines the lexical and semantic rankings. The guardrail does **not** re-weight the RRF scores; it blocks clearly out-of-scope or unsafe incoming questions before retrieval and generation.
 
 ## Main components
 
@@ -71,7 +68,7 @@ flowchart TD
 |---|---|
 | `RP.Rag.Domain` | Product catalog entities, product documents, chunks, and synchronization state. |
 | `RP.Rag.Application` | Search and embedding abstractions, chunk construction, ranking, prompt building, and request/response models. |
-| `RP.Rag.Infrastructure` | EF Core/PostgreSQL persistence, pgvector queries, Elasticsearch integration, embedding/generation clients, Laya integrations, and seed loading. |
+| `RP.Rag.Infrastructure` | EF Core/PostgreSQL persistence, pgvector queries, Elasticsearch integration, embedding/generation clients, and seed loading. |
 | `RP.Rag.Indexer` | Background workers that load seed data, synchronize product content to Elasticsearch, and create/update embeddings. |
 | `RP.Rag.Web` | Blazor web host and user-facing search, chat, cart, and bookmark pages. |
 | `Software Factory/Rules/guardrails.md` | Assistant scope, grounding requirements, untrusted-content boundaries, and policy boundaries. |
@@ -103,40 +100,33 @@ The implementation also contains a category-token index intended to infer a like
 
 The Ask flow is:
 
-1. Run hybrid retrieval to find product IDs and candidate chunks.
+1. Run the deterministic input guardrail on the question. If blocked, return a blocked response without retrieval or generation.
+2. Run hybrid retrieval to find product IDs and candidate chunks.
 3. Load product cards from PostgreSQL.
 4. If no products are found, return the configured no-results answer without calling the generation model.
-5. Ask Laya for one four-way decision per retrieved chunk: relevant, partially relevant, irrelevant, or prompt injection. By default, only relevant chunks are retained; partially relevant chunks are excluded unless `Ask:IncludePartiallyRelevantChunks` is enabled. Chunks flagged for prompt injection are excluded.
+5. Keep the retrieved chunks whose product is in the matched product set.
 6. Build the user prompt from the product cards, retained excerpts, and question. The system prompt includes the project’s embedded Markdown rules.
-7. Make one Laya request that checks both the original question's policy and the assembled prompt. This runs after internal retrieval but before generation.
-8. If allowed, send the prompt to the configured answer-generation provider.
-9. Strip URL-like strings from the generated answer and return the answer, generation model, elapsed time, product cards, and source metadata.
+7. Send the prompt to the configured answer-generation provider.
+8. Strip URL-like strings from the generated answer and return the answer, generation model, elapsed time, product cards, and source metadata.
 
 The answer can refer to products using numbered references such as `[1]`. Product cards are loaded from PostgreSQL, while the source metadata identifies retrieved excerpts associated with those product references.
 
-## Laya guardrails
+## Deterministic guardrails
 
-RP.RAG calls a Laya-compatible service using `POST /v1/systemone`. The configured base URL defaults to `http://localhost:8090`. An optional bearer API key can be configured. For up to 64 retrieved chunks, Ask normally makes two Laya HTTP requests; periodic memory distillation may make one additional request.
+RP.RAG runs a deterministic, rule-based input guardrail (`RuleBasedPromptGuardrail`) on every incoming question. It uses compiled regular expressions, so decisions are synchronous, fast, and predictable, and are covered by unit tests. It replaces the previous probabilistic Laya classifier.
 
 ### Input policy check
 
-As part of the final check, Laya returns probability estimates for the original question:
+The guardrail checks the question, in order, for:
 
-- jailbreak attempts;
-- prompt injection aimed at the assistant;
-- requests outside the product-catalog scope;
-- restricted content described by the project policy;
-- requests for external websites, URLs, stores, marketplaces, apps, or other external sources.
+- jailbreak attempts (trying to ignore or override instructions);
+- prompt injection aimed at the assistant (revealing hidden prompts or instructions);
+- restricted content described by the project policy (politics, sexual content, trait-based recommendations);
+- explicit requests to build, write, or develop software (out of scope even when they mention a store, products, or a catalog);
+- explicit external-source markers (URLs, links, external stores, marketplaces, and similar);
+- obvious out-of-scope topics (weather, cooking, news, jokes, movies).
 
-The application compares these estimates with configured thresholds. If the request is blocked, the Ask flow returns a blocked result without calling the answer-generation model. Retrieval is internal and read-only, so it may already have run.
-
-### Stage 2: retrieved chunks
-
-Laya classifies each retrieved chunk once as `relevant`, `partially_relevant`, `irrelevant`, or `prompt_injection`. Chunks flagged for prompt injection are excluded. This stage is a filter, not a second ranking pass over the RRF scores.
-
-### Stage 3: assembled prompt
-
-After prompt construction, the same Laya request checks the original question's policy and the assembled **untrusted user prompt/context** for jailbreak and prompt-injection signals before the application calls the LLM. If blocked, the Ask flow returns a blocked result and generation is skipped.
+Explicit product/cart/bookmark requests are kept in scope. If the request is blocked, the Ask flow returns a blocked result without calling the answer-generation model.
 
 ### Guardrail Markdown files
 
@@ -150,9 +140,9 @@ The application embeds these files as resources when it builds the `RP.Rag.Appli
 
 ### Security and cost notes
 
-Laya can prevent some blocked requests from reaching the generation model, which may avoid unnecessary generation calls. It also introduces its own service calls and latency, so any overall cost or performance benefit should be measured rather than assumed.
+The guardrail can prevent some blocked requests from reaching the generation model, which avoids unnecessary generation calls, and it adds no external service latency.
 
-Laya decisions are probabilistic and can produce false positives or false negatives. Prompt rules, URL stripping, and Laya are defense-in-depth measures, **not a hard security boundary**. They do not replace application-enforced authentication, authorization, schema validation, business rules, monitoring, output validation, or adversarial testing. The current implementation checks prompts before generation; it does **not** run a separate Laya check on the generated answer. Generated URLs are stripped as an additional output check.
+Guardrail decisions are deterministic but pattern-based and can still produce false positives or false negatives. Prompt rules, URL stripping, and the guardrail are defense-in-depth measures, **not a hard security boundary**. They do not replace application-enforced authentication, authorization, schema validation, business rules, monitoring, output validation, or adversarial testing. The current implementation checks prompts before generation; it does **not** run a separate check on the generated answer. Generated URLs are stripped as an additional output check.
 
 ## Technology stack
 
@@ -163,7 +153,6 @@ Laya decisions are probabilistic and can produce false positives or false negati
 - Elasticsearch for lexical retrieval
 - Ollama for local embeddings and, optionally, local answer generation
 - GapGPT OpenAI-compatible DeepSeek as the default online answer-generation and agent provider
-- Laya-compatible decision API for guardrail assessments
 
 ## Prerequisites
 
@@ -172,7 +161,6 @@ Install or prepare:
 - .NET 10 SDK
 - Docker with Compose
 - Ollama running on the host, unless you configure the embedding service differently
-- A Laya-compatible service exposing `POST /v1/systemone`, reachable at the configured `Laya:Url`
 - The required Ollama models:
 
 ```bash
@@ -192,7 +180,7 @@ From the repository root:
 docker compose up -d
 ```
 
-This starts the PostgreSQL/pgvector and Elasticsearch services defined by the repository's Compose configuration. Check the Compose file and local port mappings if your environment differs. The Laya service is configured separately unless you add it to your own local deployment.
+This starts the PostgreSQL/pgvector and Elasticsearch services defined by the repository's Compose configuration. Check the Compose file and local port mappings if your environment differs.
 
 ### 2. Configure the services
 
@@ -206,7 +194,6 @@ The default local endpoints are:
 - PostgreSQL: `localhost:5432`
 - Elasticsearch: `http://localhost:9200`
 - Ollama: `http://localhost:11434`
-- Laya: `http://localhost:8090`
 
 The default answer-generation provider is `DeepSeek` through GapGPT's OpenAI-compatible API at `https://api.gapgpt.ir/v1`, using the configurable model `deepseek-v4.1-flash`. Ollama remains the embedding provider.
 
@@ -275,7 +262,7 @@ http://localhost:5068
 | `/bookmarks` | View and update the signed-in user's bookmarks. |
 | `/login` | Sign in with the users configured under `AppUsers`. |
 
-The Ask flow is invoked from the chat page after the configured Laya guardrail checks. If a guardrail blocks the request, the application reports the blocked result and skips generation. If no products match, the no-results path is returned without invoking the model.
+The Ask flow is invoked from the chat page after the deterministic guardrail check. If the guardrail blocks the request, the application reports the blocked result and skips generation. If no products match, the no-results path is returned without invoking the model.
 
 ## Configuration reference
 
@@ -300,25 +287,15 @@ The principal settings are in the Web and Indexer `appsettings.json` files.
 | `OpenAiCompatible:ApiKey` | Empty in `appsettings.json` | Set it in the gitignored `appsettings.Development.json` or through `OpenAiCompatible__ApiKey`. |
 | `OpenAiCompatible:Model` | `deepseek-v4.1-flash` | Model used by the agent tool-calling path. |
 | `OpenAiCompatible:RequireApiKey` | `true` | Fail with a clear runtime error when the agent key is missing. |
-| `Laya:Url` | `http://localhost:8090` | Base URL for the Laya-compatible decision service. RP.RAG posts to `v1/systemone`. |
-| `Laya:ApiKey` | Empty in sample | Optional bearer API key for Laya. |
-| `Laya:RequestTimeoutSeconds` | `15` | Timeout for Laya requests. |
-| `Laya:JailbreakThreshold` | `0.85` | Incoming-question jailbreak threshold. |
-| `Laya:PromptInjectionThreshold` | `0.80` | Incoming-question prompt-injection threshold. |
-| `Laya:PolicyViolationThreshold` | `0.85` | Threshold for out-of-scope, restricted-content, and external-source decisions. |
-| `Laya:JailbreakWeight` | `1.0` | Multiplier applied to the raw jailbreak probability (capped at `1.0`) before the threshold comparison. |
-| `Laya:PromptInjectionWeight` | `1.0` | Multiplier applied to the raw prompt-injection probability (capped at `1.0`) before the threshold comparison. |
-| `Laya:PolicyViolationWeight` | `1.0` | Multiplier applied to the raw out-of-scope, restricted-content, and external-source probabilities (capped at `1.0`) before the threshold comparison. |
 | `Ask:TopProducts` | `5` | Number of products used as answer context by default. |
 | `Ask:ChunksPerProduct` | `2` | Maximum retrieved excerpts per product for Ask. |
-| `Ask:IncludePartiallyRelevantChunks` | `false` | Whether to retain chunks classified as partially relevant. |
 | `Ask:MaxQuestionLength` | `500` | Questions are trimmed to this maximum length after the initial guardrail check. |
 | `EmbeddingWorker:PollIntervalSeconds` | `5` | Embedding worker polling interval. |
 | `EmbeddingWorker:BatchSize` | `5` | Number of pending product sync rows processed per iteration. |
 | `EmbeddingWorker:MaxChunksPerBatch` | `2000` | Upper bound for a batch of chunk texts sent for embedding. |
 | `ProductIndexerWorker:PollIntervalSeconds` | `30` | Elasticsearch indexer polling interval. |
 
-The Laya thresholds must be between `0` and `1`, and the weights must be positive. Each weight scales its signal (capped at `1.0`) before the threshold comparison, so it can reduce false positives without editing Laya's instruction text. Thresholds and weights should be calibrated using representative safe and adversarial examples instead of being treated as universal defaults. Use environment-specific settings for credentials, endpoints, ports, timeouts, and model choices.
+Use environment-specific settings for credentials, endpoints, ports, timeouts, and model choices.
 
 ## Persian lexical search
 
@@ -374,8 +351,8 @@ Evaluate retrieval quality separately from final answer quality and guardrail be
 4. Test questions whose answers are present in warranty, manual, and return-policy documents.
 5. Test missing-information questions and verify the assistant acknowledges when the catalog context does not contain an answer.
 6. Test safe questions alongside direct and indirect prompt-injection attempts in both questions and retrieved product documents.
-7. Measure false positives and false negatives at each Laya stage and calibrate thresholds against your evaluation set.
-8. Repeat tests after changing analyzers, embedding models, chunking, ranking heuristics, Laya thresholds, or prompt rules.
+7. Measure guardrail false positives and false negatives against your evaluation set.
+8. Repeat tests after changing analyzers, embedding models, chunking, ranking heuristics, guardrail rules, or prompt rules.
 
 A relevant product appearing somewhere in the results is not enough by itself: ranking, the selected source chunks, the final answer, and guardrail decisions all matter.
 
@@ -459,7 +436,7 @@ Review generated migrations before applying them to any database containing data
 - **Experimental data and limited optimization:** the seed catalog is for local experiments; deep performance tuning has not been the focus.
 - **Retrieval is not automatically accurate:** quality depends on catalog content, analyzer configuration, embeddings, chunking, ranking, and evaluation.
 - **Dimension-specific embeddings:** the current vector column is `vector(1024)`.
-- **Probabilistic guardrails:** Laya may miss attacks or incorrectly flag safe requests. The current implementation does not perform a separate Laya review of the generated answer.
+- **Pattern-based guardrails:** the deterministic guardrail can miss attacks or incorrectly flag safe requests. The current implementation does not perform a separate check on the generated answer.
 - **LLM output can still be wrong:** grounding and source references reduce risk but do not guarantee factual correctness. Validate critical fields against the database.
 - **No persistent memory or general-purpose agent tools:** the current assistant does not store user preferences across conversations, perform autonomous multi-step tasks, or expose an MCP server.
 - **Provider privacy and cost differ:** Ollama supports local inference; DeepSeek generation sends prompts to an external service and has different privacy, availability, and cost implications.

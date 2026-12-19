@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -7,6 +6,7 @@ using RP.Rag.Application.Agents.Models;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Application.Shopping.Models;
+using RP.Rag.Domain.Identity;
 using RP.Rag.Infrastructure.Agents;
 using RP.RAG.Application.Ask;
 using RP.RAG.Application.Catalog;
@@ -61,19 +61,20 @@ public sealed class AssistantPipelineTests
 
         var executor = new Mock<IAgentToolExecutor>();
         executor.Setup(x => x.GetDefinitions()).Returns([]);
-        executor.Setup(x => x.ExecuteAsync(It.IsAny<ClaimsPrincipal>(), "add_to_cart", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        executor.Setup(x => x.ExecuteAsync("add_to_cart", It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(AgentToolResult.Success("{\"ok\":true}"));
+
+        var currentUser = new Mock<ICurrentUser>();
+        currentUser.Setup(x => x.RequireUserId()).Returns("u001");
 
         var orchestrator = new AgentOrchestrator(
             model.Object,
             executor.Object,
+            currentUser.Object,
             TestOptions.Monitor(new AgentOptions { Enabled = true, MaxRounds = 2, MaxToolCalls = 5, MaxExecutionSeconds = 30 }),
             NullLogger<AgentOrchestrator>.Instance);
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "u001")], "test");
-        var principal = new ClaimsPrincipal(identity);
-
-        var result = await orchestrator.ExecuteAsync(principal, "system", "user");
+        var result = await orchestrator.ExecuteAsync("system", "user");
 
         Assert.Equal("Done.", result.Answer);
         Assert.Equal(1, result.ToolCallCount);
@@ -135,17 +136,20 @@ public sealed class AssistantPipelineTests
 
         var executor = new Mock<IAgentToolExecutor>();
         executor.Setup(x => x.GetDefinitions()).Returns([]);
-        executor.Setup(x => x.ExecuteAsync(It.IsAny<ClaimsPrincipal>(), "get_cart", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        executor.Setup(x => x.ExecuteAsync("get_cart", It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(AgentToolResult.Success("{\"items\":[]}"));
+
+        var currentUser = new Mock<ICurrentUser>();
+        currentUser.Setup(x => x.RequireUserId()).Returns("u001");
 
         var orchestrator = new AgentOrchestrator(
             model.Object,
             executor.Object,
+            currentUser.Object,
             TestOptions.Monitor(new AgentOptions { Enabled = true, MaxRounds = 2, MaxToolCalls = 5, MaxExecutionSeconds = 30 }),
             NullLogger<AgentOrchestrator>.Instance);
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "u001")], "test");
-        var result = await orchestrator.ExecuteAsync(new ClaimsPrincipal(identity), "system", "user");
+        var result = await orchestrator.ExecuteAsync("system", "user");
 
         Assert.NotNull(result.Usage);
         Assert.Equal(250, result.Usage!.PromptTokens);

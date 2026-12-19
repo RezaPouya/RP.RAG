@@ -1,7 +1,6 @@
 @page "/cart"
 @attribute [Authorize]
 @inject IShoppingService Shopping
-@inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>Shopping Cart</PageTitle>
 
@@ -84,24 +83,23 @@ else
 
     private async Task Reload()
     {
-        var state = await AuthStateProvider.GetAuthenticationStateAsync();
-        cart = await Shopping.GetCartAsync(state.User);
+        cart = await Shopping.GetCartAsync();
         loading = false;
     }
 
     private async Task Change(int id, int qty)
     {
         if (qty < 1) return;
-        await Run(async p => cart = await Shopping.SetQuantityAsync(p, id, qty));
+        await Run(async () => cart = await Shopping.SetQuantityAsync(id, qty));
     }
 
-    private async Task Remove(int id) => await Run(async p => cart = await Shopping.RemoveFromCartAsync(p, id));
+    private async Task Remove(int id) => await Run(async () => cart = await Shopping.RemoveFromCartAsync(id));
 
-    private async Task Run(Func<System.Security.Claims.ClaimsPrincipal, Task> action)
+    private async Task Run(Func<Task> action)
     {
         if (busy) return;
         busy = true; error = null;
-        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await action(s.User); }
+        try { await action(); }
         catch (Exception ex) { error = ex.Message; }
         finally { busy = false; }
     }

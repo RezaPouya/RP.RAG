@@ -1,7 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Pgvector;
 using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Data;
 using RP.RAG.Application.Embeddings;
 
@@ -72,15 +72,12 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
     {
         using var scope = scopeFactory.CreateScope();
 
-        var db = scope.ServiceProvider.GetRequiredService<RpRagDbContext>();
+        var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
         var opts = options.Value;
 
-        var pending = await db.ProductSyncs
-            .Where(s => s.EmbeddingChanged && s.EmbeddingSyncRetries < MaxRetries)
-            .OrderBy(s => s.UpdatedAt)
-            .Take(opts.BatchSize)
-            .ToListAsync(ct);
+        var pending = await products.GetPendingEmbeddingSyncAsync(MaxRetries, opts.BatchSize, ct);
 
         if (pending.Count == 0)
             return;
@@ -91,13 +88,7 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
 
         var syncMap = pending.ToDictionary(s => s.ProductId);
 
-        var products = await db.Products.AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.ProductTags)
-                .ThenInclude(pt => pt.Tag)
-            .Include(p => p.Documents)
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
+        var productMap = await products.GetWithDetailsForEmbeddingAsync(productIds, ct);
 
         var chunkBuilder = new ProductChunkBuilder();
 
@@ -105,7 +96,7 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
 
         foreach (var productId in productIds)
         {
-            if (!products.TryGetValue(productId, out var product))
+            if (!productMap.TryGetValue(productId, out var product))
             {
                 var sync = syncMap[productId];
                 var now = DateTime.UtcNow;
@@ -172,22 +163,11 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
         }
 
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await unitOfWork.BeginTransactionAsync(ct);
 
         try
         {
-            var oldChunks = await db.ProductChunks
-                .Where(c => productIds.Contains(c.ProductId))
-                .ToListAsync(ct);
-
-            db.ProductChunks.RemoveRange(oldChunks);
-
-            foreach (var chunk in allChunks)
-            {
-                chunk.Id = 0;
-
-                db.ProductChunks.Add(chunk);
-            }
+            await products.ReplaceChunksAsync(productIds, allChunks, ct);
 
             var now = DateTime.UtcNow;
 
@@ -200,7 +180,7 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
                 sync.UpdatedAt = now;
             }
 
-            await db.SaveChangesAsync(ct);
+            await unitOfWork.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);
 
@@ -236,9 +216,10 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
     {
         using var scope = scopeFactory.CreateScope();
 
-        var db = scope.ServiceProvider.GetRequiredService<RpRagDbContext>();
+        var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-        var syncs = await db.ProductSyncs.Where(s => productIds.Contains(s.ProductId)).ToListAsync(ct);
+        var syncs = await products.GetSyncsAsync(productIds, ct);
 
         var now = DateTime.UtcNow;
 
@@ -251,7 +232,7 @@ public sealed class EmbeddingWorker(IServiceScopeFactory scopeFactory, IEmbeddin
             sync.UpdatedAt = now;
         }
 
-        await db.SaveChangesAsync(ct);
+        await unitOfWork.SaveChangesAsync(ct);
     }
 
     private async Task<Vector[]> GenerateBatchWithRetryAsync(IReadOnlyList<string> texts, CancellationToken ct)

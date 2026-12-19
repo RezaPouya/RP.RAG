@@ -1,13 +1,13 @@
-using System.Security.Claims;
 using System.Text.Json;
 using RP.Rag.Application.Agents;
 using RP.Rag.Application.Agents.Models;
 using RP.Rag.Application.Shopping;
+using RP.Rag.Domain.Identity;
 
 namespace RP.Rag.Infrastructure.Shopping;
 
 /// <summary>Strict allow-list of shopping tools. Order and payment operations are intentionally not exposed.</summary>
-public sealed class ShoppingAgentToolExecutor(IShoppingService shopping) : IAgentToolExecutor
+public sealed class ShoppingAgentToolExecutor(IShoppingService shopping, ICurrentUser currentUser) : IAgentToolExecutor
 {
     private static readonly JsonSerializerOptions ResultJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -25,13 +25,11 @@ public sealed class ShoppingAgentToolExecutor(IShoppingService shopping) : IAgen
     public IReadOnlyList<AgentToolDefinition> GetDefinitions() => Definitions;
 
     public async Task<AgentToolResult> ExecuteAsync(
-        ClaimsPrincipal principal,
         string toolName,
         string argumentsJson,
         CancellationToken cancellationToken = default)
     {
-        if (principal.Identity?.IsAuthenticated != true ||
-            string.IsNullOrWhiteSpace(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value))
+        if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(currentUser.UserId))
             return AgentToolResult.Failure("Authentication is required to use shopping tools.");
 
         using var document = JsonDocument.Parse(argumentsJson);
@@ -44,31 +42,31 @@ public sealed class ShoppingAgentToolExecutor(IShoppingService shopping) : IAgen
         {
             case "get_cart":
                 ValidateArguments(arguments);
-                result = await shopping.GetCartAsync(principal, cancellationToken);
+                result = await shopping.GetCartAsync(cancellationToken);
                 break;
             case "add_to_cart":
                 ValidateArguments(arguments, ["productId", "quantity"], ["productId", "quantity"]);
-                result = await shopping.AddToCartAsync(principal, RequiredInt(arguments, "productId"), RequiredInt(arguments, "quantity"), cancellationToken);
+                result = await shopping.AddToCartAsync(RequiredInt(arguments, "productId"), RequiredInt(arguments, "quantity"), cancellationToken);
                 break;
             case "set_cart_quantity":
                 ValidateArguments(arguments, ["productId", "quantity"], ["productId", "quantity"]);
-                result = await shopping.SetQuantityAsync(principal, RequiredInt(arguments, "productId"), RequiredInt(arguments, "quantity"), cancellationToken);
+                result = await shopping.SetQuantityAsync(RequiredInt(arguments, "productId"), RequiredInt(arguments, "quantity"), cancellationToken);
                 break;
             case "remove_from_cart":
                 ValidateArguments(arguments, ["productId"], ["productId"]);
-                result = await shopping.RemoveFromCartAsync(principal, RequiredInt(arguments, "productId"), cancellationToken);
+                result = await shopping.RemoveFromCartAsync(RequiredInt(arguments, "productId"), cancellationToken);
                 break;
             case "get_bookmarks":
                 ValidateArguments(arguments);
-                result = await shopping.GetBookmarksAsync(principal, cancellationToken);
+                result = await shopping.GetBookmarksAsync(cancellationToken);
                 break;
             case "bookmark_product":
                 ValidateArguments(arguments, ["productId"], ["productId"]);
-                result = new { added = await shopping.AddBookmarkAsync(principal, RequiredInt(arguments, "productId"), cancellationToken) };
+                result = new { added = await shopping.AddBookmarkAsync(RequiredInt(arguments, "productId"), cancellationToken) };
                 break;
             case "remove_bookmark":
                 ValidateArguments(arguments, ["productId"], ["productId"]);
-                result = new { removed = await shopping.RemoveBookmarkAsync(principal, RequiredInt(arguments, "productId"), cancellationToken) };
+                result = new { removed = await shopping.RemoveBookmarkAsync(RequiredInt(arguments, "productId"), cancellationToken) };
                 break;
             default:
                 throw new InvalidOperationException($"Tool '{toolName}' is not registered.");

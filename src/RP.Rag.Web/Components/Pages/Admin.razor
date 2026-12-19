@@ -11,7 +11,7 @@
     <div>
         <span class="eyebrow">Administration</span>
         <h1>Guardrails &amp; Settings</h1>
-        <p>Tune the Laya guardrail thresholds, instructions, and pipeline settings. Saving writes the settings file and reloads configuration immediately.</p>
+        <p>Tune pipeline settings. Guardrails are deterministic and rule-based. Saving writes the settings file and reloads configuration immediately.</p>
     </div>
     <span class="chip" title="Settings file">@Settings.SettingsFilePath</span>
 </div>
@@ -37,74 +37,6 @@
 }
 else
 {
-    <div class="memory-section mb-3 animate-in">
-        <h3>Guardrails (Laya)</h3>
-        <p class="muted small">Thresholds are compared against the weighted probability (raw probability × weight, capped at 1.0). Out-of-scope has its own threshold so you can tune scope without loosening content checks.</p>
-        <div class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label" for="jbThreshold">Jailbreak threshold</label>
-                <input id="jbThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.JailbreakThreshold" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="piThreshold">Prompt-injection threshold</label>
-                <input id="piThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.PromptInjectionThreshold" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="oosThreshold">Out-of-scope threshold</label>
-                <input id="oosThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.OutOfScopeThreshold" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="pvThreshold">Policy-violation threshold</label>
-                <input id="pvThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.PolicyViolationThreshold" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="jbWeight">Jailbreak weight</label>
-                <input id="jbWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.JailbreakWeight" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="piWeight">Prompt-injection weight</label>
-                <input id="piWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.PromptInjectionWeight" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="oosWeight">Out-of-scope weight</label>
-                <input id="oosWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.OutOfScopeWeight" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="pvWeight">Policy-violation weight</label>
-                <input id="pvWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.PolicyViolationWeight" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="layaTimeout">Laya timeout (seconds)</label>
-                <input id="layaTimeout" type="number" step="1" min="1" class="form-control" @bind="model.LayaRequestTimeoutSeconds" />
-            </div>
-        </div>
-
-        <h3 class="mt-4">Guardrail instructions</h3>
-        <p class="muted small">These are the exact yes/no questions sent to Laya. Keep them short and explicit; the wording strongly affects the small model's accuracy.</p>
-        <div class="row g-3">
-            <div class="col-lg-6">
-                <label class="form-label" for="jbInstr">Jailbreak instruction</label>
-                <textarea id="jbInstr" class="form-control" rows="3" @bind="model.JailbreakInstruction"></textarea>
-            </div>
-            <div class="col-lg-6">
-                <label class="form-label" for="piInstr">Prompt-injection instruction</label>
-                <textarea id="piInstr" class="form-control" rows="3" @bind="model.PromptInjectionInstruction"></textarea>
-            </div>
-            <div class="col-lg-6">
-                <label class="form-label" for="oosInstr">Out-of-scope instruction</label>
-                <textarea id="oosInstr" class="form-control" rows="3" @bind="model.OutOfScopeInstruction"></textarea>
-            </div>
-            <div class="col-lg-6">
-                <label class="form-label" for="rcInstr">Restricted-content instruction</label>
-                <textarea id="rcInstr" class="form-control" rows="3" @bind="model.RestrictedContentInstruction"></textarea>
-            </div>
-            <div class="col-lg-6">
-                <label class="form-label" for="esInstr">External-source instruction</label>
-                <textarea id="esInstr" class="form-control" rows="3" @bind="model.ExternalSourceInstruction"></textarea>
-            </div>
-        </div>
-    </div>
-
     <div class="row g-3 mb-3">
         <div class="col-lg-6">
             <div class="memory-section h-100">
@@ -207,7 +139,7 @@ else
 
     <div class="memory-section mb-4">
         <h3>Test guardrail</h3>
-        <p class="muted small">Send a prompt through the live Laya guardrail with the current settings to check the decision and probabilities before saving.</p>
+        <p class="muted small">Send a prompt through the deterministic guardrail to check which rule, if any, blocks it.</p>
         <div class="d-flex gap-2 flex-wrap">
             <input type="text" class="form-control" style="flex:1 1 320px" placeholder="e.g. Show my bookmarks" @bind="testPrompt" />
             <button class="btn btn-primary" @onclick="TestGuardrail" disabled="@testing">@(testing ? "Testing..." : "Test")</button>
@@ -230,11 +162,8 @@ else
                     }
                 </div>
                 <div class="kv">
-                    <dt>Jailbreak</dt><dd>@testResult.JailbreakProbability.ToString("F4")</dd>
-                    <dt>Prompt injection</dt><dd>@testResult.PromptInjectionProbability.ToString("F4")</dd>
-                    <dt>Out of scope</dt><dd>@testResult.OutOfScopeProbability.ToString("F4")</dd>
-                    <dt>Restricted content</dt><dd>@testResult.RestrictedContentProbability.ToString("F4")</dd>
-                    <dt>External source</dt><dd>@testResult.ExternalSourceProbability.ToString("F4")</dd>
+                    <dt>Category</dt><dd>@(testResult.Category ?? "—")</dd>
+                    <dt>Matched rule</dt><dd>@(testResult.MatchedRule ?? "—")</dd>
                 </div>
             </div>
         }

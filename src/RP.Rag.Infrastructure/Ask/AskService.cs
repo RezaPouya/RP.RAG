@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -13,6 +12,7 @@ using RP.Rag.Application.Shopping;
 using RP.Rag.Application.Shopping.Models;
 using RP.Rag.Application.Tracing;
 using RP.Rag.Application.Tracing.Models;
+using RP.Rag.Domain.Identity;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Ask;
 using RP.RAG.Application.Ask;
@@ -32,6 +32,7 @@ public sealed class AskService(
     IUserMemoryService userMemoryService,
     IAssistantTraceService traceService,
     IShoppingService shopping,
+    ICurrentUser currentUser,
     PromptBuilder prompts,
     IOptionsMonitor<AskOptions> options,
     ILogger<AskService> logger) : IAskService
@@ -40,18 +41,12 @@ public sealed class AskService(
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<AskResponse> AskAsync(
-        ClaimsPrincipal user,
         string question,
         int? topProducts = null,
         Guid? conversationId = null,
         CancellationToken ct = default)
     {
-        if (user.Identity?.IsAuthenticated != true)
-            throw new UnauthorizedAccessException("Authentication is required.");
-
-        var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("Authenticated user id is missing.");
+        var userId = currentUser.RequireUserId();
 
         var opts = options.CurrentValue;
         var useAgent = agentOptions.CurrentValue.Enabled;
@@ -114,30 +109,25 @@ public sealed class AskService(
             AddStep("memory.loaded",
                 $"conversationId={activeConversationId}, messageCount={memory.MessageCount}, recent={memory.RecentMessages.Count}, semantic={memory.SemanticFacts?.Count ?? 0}, episodic={memory.Episodes?.Count ?? 0}");
 
-            // 2. Laya Guardrail Check (request + response captured)
+            // 2. Deterministic guardrail check
             var guardrailResult = await promptGuardrail.EvaluateAsync(question, ct);
             guardrailJson = JsonSerializer.Serialize(new
             {
-                request = guardrailResult.RequestPayload,
-                response = guardrailResult.ResponsePayload,
                 result = new
                 {
                     allowed = guardrailResult.IsAllowed,
                     blockReason = guardrailResult.BlockReason,
-                    jailbreak = guardrailResult.JailbreakProbability,
-                    promptInjection = guardrailResult.PromptInjectionProbability,
-                    outOfScope = guardrailResult.OutOfScopeProbability,
-                    restrictedContent = guardrailResult.RestrictedContentProbability,
-                    externalSource = guardrailResult.ExternalSourceProbability
+                    category = guardrailResult.Category,
+                    matchedRule = guardrailResult.MatchedRule
                 }
             }, JsonOptions);
 
             AddStep("guardrail.evaluated",
-                $"allowed={guardrailResult.IsAllowed}, reason={guardrailResult.BlockReason}, jailbreak={guardrailResult.JailbreakProbability:F2}, injection={guardrailResult.PromptInjectionProbability:F2}, outOfScope={guardrailResult.OutOfScopeProbability:F2}, restricted={guardrailResult.RestrictedContentProbability:F2}, external={guardrailResult.ExternalSourceProbability:F2}");
+                $"allowed={guardrailResult.IsAllowed}, reason={guardrailResult.BlockReason}, category={guardrailResult.Category}, rule={guardrailResult.MatchedRule}");
 
             if (!guardrailResult.IsAllowed)
             {
-                logger.LogWarning("Question blocked by Laya guardrail: {Reason}", guardrailResult.BlockReason);
+                logger.LogWarning("Question blocked by guardrail: {Reason} ({Rule})", guardrailResult.BlockReason, guardrailResult.MatchedRule);
 
                 await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.User, question, productIds: null, cancellationToken: ct);
                 var blockedCount = await conversationMemory.AddMessageAsync(activeConversationId, ConversationMessageRole.Assistant, "I cannot assist with that request.", productIds: null, cancellationToken: ct);
@@ -260,8 +250,8 @@ public sealed class AskService(
             ShoppingContext? shoppingContext = null;
             try
             {
-                var cart = await shopping.GetCartAsync(user, ct);
-                var bookmarks = await shopping.GetBookmarksAsync(user, ct);
+                var cart = await shopping.GetCartAsync(ct);
+                var bookmarks = await shopping.GetBookmarksAsync(ct);
                 shoppingContext = new ShoppingContext(cart, bookmarks);
                 AddStep("shopping_context.loaded", $"cartItems={cart.Items.Count}, bookmarks={bookmarks.Count}");
             }
@@ -282,7 +272,7 @@ public sealed class AskService(
                 if (products.Count == 0)
                     userPrompt = "No matching catalog products were retrieved for this question. Do not invent product results. " + userPrompt;
 
-                var execution = await agentOrchestrator.ExecuteAsync(user, prompts.SystemPrompt, userPrompt, ct);
+                var execution = await agentOrchestrator.ExecuteAsync(prompts.SystemPrompt, userPrompt, ct);
                 raw = execution.Answer;
                 modelName = execution.ModelName;
                 usage = execution.Usage ?? TokenUsage.Empty;
@@ -352,8 +342,8 @@ public sealed class AskService(
             ShoppingContext? shoppingAfter = shoppingContext;
             try
             {
-                var cart = await shopping.GetCartAsync(user, ct);
-                var bookmarks = await shopping.GetBookmarksAsync(user, ct);
+                var cart = await shopping.GetCartAsync(ct);
+                var bookmarks = await shopping.GetBookmarksAsync(ct);
                 shoppingAfter = new ShoppingContext(cart, bookmarks);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

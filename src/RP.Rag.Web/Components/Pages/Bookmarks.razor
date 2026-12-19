@@ -1,7 +1,6 @@
 @page "/bookmarks"
 @attribute [Authorize]
 @inject IShoppingService Shopping
-@inject AuthenticationStateProvider AuthStateProvider
 
 <PageTitle>Bookmarks</PageTitle>
 
@@ -60,20 +59,19 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        var s = await AuthStateProvider.GetAuthenticationStateAsync();
-        products = (await Shopping.GetBookmarksAsync(s.User)).ToList();
+        products = (await Shopping.GetBookmarksAsync()).ToList();
         loading = false;
     }
 
     private async Task Remove(int id)
     {
-        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await Shopping.RemoveBookmarkAsync(s.User, id); products.RemoveAll(x => x.ProductId == id); }
+        try { await Shopping.RemoveBookmarkAsync(id); products.RemoveAll(x => x.ProductId == id); }
         catch (Exception ex) { error = ex.Message; }
     }
 
     private async Task Add(int id)
     {
-        try { var s = await AuthStateProvider.GetAuthenticationStateAsync(); await Shopping.AddToCartAsync(s.User, id, 1); error = "Product added to cart."; }
+        try { await Shopping.AddToCartAsync(id, 1); error = "Product added to cart."; }
         catch (Exception ex) { error = ex.Message; }
     }
 }

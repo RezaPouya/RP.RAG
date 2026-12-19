@@ -1,8 +1,8 @@
 using Elastic.Clients.Elasticsearch;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Data;
 using RP.Rag.Infrastructure.Elastic.Models;
 using RP.RAG.Infrastructure.Elastic.Models;
@@ -13,7 +13,8 @@ using System.Text;
 namespace RP.RAG.Infrastructure.Elastic;
 
 public sealed class ProductElasticIndexer(
-    RpRagDbContext db,
+    IProductRepository products,
+    IUnitOfWork unitOfWork,
     ElasticsearchClientFactory factory,
     ProductIndex index,
     IOptions<ElasticsearchOptions> options,
@@ -35,14 +36,14 @@ public sealed class ProductElasticIndexer(
 
             await index.DeleteAsync(ct);
 
-            var products = await db.Products.Include(p => p.Sync).ToListAsync(ct);
+            var allProducts = await products.GetAllWithSyncAsync(ct);
 
-            foreach (var product in products)
+            foreach (var product in allProducts)
             {
                 product.SetToInitialState();
             }
 
-            await db.SaveChangesAsync(ct);
+            await unitOfWork.SaveChangesAsync(ct);
         }
 
         await index.EnsureCreatedAsync(ct);
@@ -108,7 +109,7 @@ public sealed class ProductElasticIndexer(
 
                 unchanged += alreadySynchronized.Count;
 
-                await db.SaveChangesAsync(ct);
+                await unitOfWork.SaveChangesAsync(ct);
 
                 logger.LogInformation("Marked {Count} products as already synchronized.", alreadySynchronized.Count);
             }
@@ -163,7 +164,7 @@ public sealed class ProductElasticIndexer(
                 indexed += result.Successful.Count;
                 failed += result.Failed.Count;
 
-                await db.SaveChangesAsync(ct);
+                await unitOfWork.SaveChangesAsync(ct);
 
                 logger.LogInformation(
                     "Progress: indexed {Indexed}, unchanged {Unchanged}, failed {Failed}.",
@@ -201,18 +202,8 @@ public sealed class ProductElasticIndexer(
 
     private async Task<List<ProductSync>> LoadPendingSyncStatesAsync(CancellationToken ct)
     {
-        return await db.ProductSyncs
-            .Include(s => s.Product)
-                .ThenInclude(p => p.Category)
-            .Include(s => s.Product)
-                .ThenInclude(p => p.ProductTags)
-                    .ThenInclude(pt => pt.Tag)
-            .Include(s => s.Product)
-                .ThenInclude(p => p.Documents)
-            .Where(s => s.Product.IsActive && (s.ContentChanged && s.ContentSyncRetries < MaxRetries))
-            .OrderBy(s => s.ProductId)
-            .Take(BatchSize)
-            .ToListAsync(ct);
+        var pending = await products.GetPendingContentSyncAsync(MaxRetries, BatchSize, ct);
+        return pending.ToList();
     }
 
     private async Task<Dictionary<int, string>> LoadHashesAsync(ElasticsearchClient client, string indexName, CancellationToken ct)

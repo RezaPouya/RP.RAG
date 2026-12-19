@@ -1,8 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Pgvector.EntityFrameworkCore;
 using RP.Rag.Domain.Entities.Products;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 using RP.RAG.Application.Embeddings;
 using RP.RAG.Application.Search;
 using RP.RAG.Application.Search.Models;
@@ -11,7 +9,7 @@ using System.Diagnostics;
 namespace RP.RAG.Infrastructure.Search;
 
 public sealed class SemanticSearchService(
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IProductRepository products,
     IEmbeddingGenerator embedder,
     ILogger<SemanticSearchService> logger) : ISemanticSearch
 {
@@ -39,31 +37,14 @@ public sealed class SemanticSearchService(
         var queryVector = await embedder.GenerateAsync(query, ct);
         var modelName = embedder.ModelName;
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var rows = await db.ProductChunks
-            .AsNoTracking()
-            .Where(c => !onlyActive || c.IsActive)
-            .Where(c => c.Embedding != null && c.EmbeddingModel == modelName)
-            .Select(c => new
-            {
-                c.Id,
-                c.ProductId,
-                c.ChunkType,
-                c.Header,
-                c.ChunkText,
-                Distance = c.Embedding!.CosineDistance(queryVector)
-            })
-            .OrderBy(x => x.Distance)
-            .Take(limit)
-            .ToListAsync(ct);
+        var rows = await products.SearchSimilarChunksAsync(queryVector, modelName, limit, onlyActive, ct);
 
         var hits = new List<ChunkHit>(rows.Count);
 
         foreach (var row in rows)
         {
             hits.Add(new ChunkHit(
-                row.Id,
+                row.ChunkId,
                 row.ProductId,
                 row.ChunkType,
                 row.Header,
@@ -173,7 +154,7 @@ public sealed class SemanticSearchService(
         return result;
     }
 
-    private async Task<Dictionary<int, Product>> LoadProductsAsync(
+    private async Task<IReadOnlyDictionary<int, Product>> LoadProductsAsync(
         IReadOnlyList<ChunkHit> chunks,
         bool onlyActive,
         CancellationToken ct)
@@ -183,21 +164,12 @@ public sealed class SemanticSearchService(
             .Distinct()
             .ToList();
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        return await db.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.ProductTags)
-                .ThenInclude(pt => pt.Tag)
-            .Where(p => productIds.Contains(p.Id))
-            .Where(p => !onlyActive || p.IsActive)
-            .ToDictionaryAsync(p => p.Id, ct);
+        return await products.GetWithDetailsAsync(productIds, onlyActive, ct);
     }
 
     private static List<SearchHit> BuildHits(
         IReadOnlyList<ChunkHit> chunks,
-        Dictionary<int, Product> products)
+        IReadOnlyDictionary<int, Product> products)
     {
         var hits = new List<SearchHit>(chunks.Count);
 

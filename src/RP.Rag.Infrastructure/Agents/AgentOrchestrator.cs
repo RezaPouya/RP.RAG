@@ -1,10 +1,10 @@
 using System.Diagnostics;
-using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Agents;
 using RP.Rag.Application.Agents.Models;
+using RP.Rag.Domain.Identity;
 using RP.RAG.Application.Ask;
 
 namespace RP.Rag.Infrastructure.Agents;
@@ -12,19 +12,16 @@ namespace RP.Rag.Infrastructure.Agents;
 public sealed class AgentOrchestrator(
     IAgentModel model,
     IAgentToolExecutor toolExecutor,
+    ICurrentUser currentUser,
     IOptionsMonitor<AgentOptions> options,
     ILogger<AgentOrchestrator> logger) : IAgentOrchestrator
 {
     public async Task<AgentExecutionResult> ExecuteAsync(
-        ClaimsPrincipal principal,
         string systemPrompt,
         string userPrompt,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(principal);
-        if (principal.Identity?.IsAuthenticated != true ||
-            string.IsNullOrWhiteSpace(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value))
-            throw new UnauthorizedAccessException("An authenticated user is required for Agent execution.");
+        currentUser.RequireUserId();
 
         var settings = options.CurrentValue;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -110,7 +107,7 @@ public sealed class AgentOrchestrator(
                 {
                     try
                     {
-                        result = await toolExecutor.ExecuteAsync(principal, call.Name, call.ArgumentsJson, ct);
+                        result = await toolExecutor.ExecuteAsync(call.Name, call.ArgumentsJson, ct);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {

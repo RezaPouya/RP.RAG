@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RP.Rag.Domain.Entities.Products;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Data;
 using RP.Rag.Infrastructure.SeedData;
 
@@ -47,20 +47,10 @@ public sealed class DataSeederWorker(IServiceScopeFactory scopeFactory, IOptions
         {
             using var scope = scopeFactory.CreateScope();
 
-            var db = scope.ServiceProvider.GetRequiredService<RpRagDbContext>();
+            var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
-            var syncedProductIds = await db.ProductSyncs
-                .AsNoTracking()
-                .Select(p => p.ProductId)
-                .ToListAsync(ct);
-
-            var productIds = await db.Products
-                .AsNoTracking()
-                .Where(p => !syncedProductIds.Contains(p.Id))
-                .OrderBy(p => p.Id)
-                .Select(p => p.Id)
-                .Take(opts.BatchSize)
-                .ToListAsync(ct);
+            var productIds = await products.GetProductIdsWithoutSyncAsync(opts.BatchSize, ct);
 
             if (productIds.Count == 0)
             {
@@ -79,8 +69,8 @@ public sealed class DataSeederWorker(IServiceScopeFactory scopeFactory, IOptions
                 UpdatedAt = now
             }).ToList();
 
-            db.ProductSyncs.AddRange(syncRows);
-            await db.SaveChangesAsync(ct);
+            products.AddSyncs(syncRows);
+            await unitOfWork.SaveChangesAsync(ct);
 
             totalCreated += syncRows.Count;
 

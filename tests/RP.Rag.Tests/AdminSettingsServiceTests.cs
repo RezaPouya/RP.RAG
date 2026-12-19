@@ -6,7 +6,6 @@ using Moq;
 using RP.Rag.Infrastructure.Admin;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Conversations;
-using RP.Rag.Infrastructure.Layas;
 using RP.Rag.Infrastructure.Tracing;
 using RP.RAG.Infrastructure.Ask;
 using Xunit;
@@ -35,7 +34,6 @@ public sealed class AdminSettingsServiceTests : IDisposable
 
         return new AdminSettingsService(
             config,
-            TestOptions.Monitor(new LayaOptions()),
             TestOptions.Monitor(new AgentOptions()),
             TestOptions.Monitor(new AskOptions()),
             TestOptions.Monitor(new ConversationOptions()),
@@ -51,7 +49,7 @@ public sealed class AdminSettingsServiceTests : IDisposable
         await File.WriteAllTextAsync(path, """
         {
           "AppUsers": [ { "UserId": "u001", "Username": "rpouya", "Password": "123456" } ],
-          "Laya": { "Url": "http://localhost:8090", "OutOfScopeThreshold": 0.85 }
+          "Unrelated": { "Keep": "me" }
         }
         """);
 
@@ -59,28 +57,24 @@ public sealed class AdminSettingsServiceTests : IDisposable
         var service = CreateService(config.Object);
 
         var model = service.GetCurrent();
-        model.OutOfScopeThreshold = 0.42;
-        model.OutOfScopeInstruction = "custom scope instruction";
         model.AgentMaxToolCalls = 12;
 
         await service.SaveAsync(model);
 
         var json = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-        Assert.Equal(0.42, json.RootElement.GetProperty("Laya").GetProperty("OutOfScopeThreshold").GetDouble(), 3);
-        Assert.Equal("custom scope instruction", json.RootElement.GetProperty("Laya").GetProperty("OutOfScopeInstruction").GetString());
         Assert.Equal(12, json.RootElement.GetProperty("Agent").GetProperty("MaxToolCalls").GetInt32());
-        Assert.Equal("http://localhost:8090", json.RootElement.GetProperty("Laya").GetProperty("Url").GetString());
         Assert.Equal("rpouya", json.RootElement.GetProperty("AppUsers")[0].GetProperty("Username").GetString());
+        Assert.Equal("me", json.RootElement.GetProperty("Unrelated").GetProperty("Keep").GetString());
         config.Verify(x => x.Reload(), Times.Once);
     }
 
     [Fact]
-    public async Task Save_rejects_out_of_range_threshold()
+    public async Task Save_rejects_non_positive_agent_rounds()
     {
         var config = new Mock<IConfigurationRoot>();
         var service = CreateService(config.Object);
         var model = service.GetCurrent();
-        model.OutOfScopeThreshold = 1.5;
+        model.AgentMaxRounds = 0;
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(model));
     }

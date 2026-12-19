@@ -1,12 +1,11 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 using RP.RAG.Application.Search;
 
 namespace RP.RAG.Infrastructure.Elastic;
 
 public sealed class CategoryTokenIndexBuilder(
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IProductRepository products,
     ILogger<CategoryTokenIndexBuilder> logger)
 {
     private const int MinProductsPerCategory = 3;
@@ -22,20 +21,7 @@ public sealed class CategoryTokenIndexBuilder(
 
     public async Task<CategoryTokenIndex> BuildAsync(CancellationToken ct = default)
     {
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-
-        var rows = await db.Products
-            .AsNoTracking()
-            .Where(p => p.IsActive)
-            .Select(p => new
-            {
-                CategoryName = p.Category != null ? p.Category.Name : null,
-                p.Name,
-                p.Summary,
-                p.Description,
-                Tags = p.ProductTags.Select(pt => pt.Tag.Name).ToList()
-            })
-            .ToListAsync(ct);
+        var rows = await products.GetActiveTokenSourcesAsync(ct);
 
         if (rows.Count == 0)
         {

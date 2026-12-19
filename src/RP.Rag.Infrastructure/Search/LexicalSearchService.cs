@@ -1,10 +1,9 @@
 using Elastic.Clients.Elasticsearch;
 using Elastic.Clients.Elasticsearch.QueryDsl;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Domain.Entities.Products;
-using RP.Rag.Infrastructure.Data;
+using RP.Rag.Domain.Repositories;
 using RP.RAG.Application.Search;
 using RP.RAG.Application.Search.Models;
 using RP.RAG.Infrastructure.Elastic;
@@ -14,7 +13,7 @@ namespace RP.Rag.Infrastructure.Search;
 
 public sealed class LexicalSearchService(
     ElasticsearchClientFactory factory,
-    IDbContextFactory<RpRagDbContext> dbFactory,
+    IProductRepository products,
     IOptions<ElasticsearchOptions> options,
     ILogger<LexicalSearchService> logger) : ILexicalSearch
 {
@@ -144,28 +143,19 @@ public sealed class LexicalSearchService(
         return rankedHits;
     }
 
-    private async Task<Dictionary<int, Product>> LoadProductsAsync(
+    private async Task<IReadOnlyDictionary<int, Product>> LoadProductsAsync(
         List<(int ProductId, double? Score)> rankedHits,
         bool onlyActive,
         CancellationToken cancellationToken)
     {
         var rankedIds = rankedHits.Select(x => x.ProductId).ToList();
 
-        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-        return await db.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.ProductTags)
-                .ThenInclude(pt => pt.Tag)
-            .Where(p => rankedIds.Contains(p.Id))
-            .Where(p => !onlyActive || p.IsActive)
-            .ToDictionaryAsync(p => p.Id, cancellationToken);
+        return await products.GetWithDetailsAsync(rankedIds, onlyActive, cancellationToken);
     }
 
     private static List<SearchHit> BuildHits(
         List<(int ProductId, double? Score)> rankedHits,
-        Dictionary<int, Product> products,
+        IReadOnlyDictionary<int, Product> products,
         int topK)
     {
         var hits = new List<SearchHit>(Math.Min(topK, products.Count));

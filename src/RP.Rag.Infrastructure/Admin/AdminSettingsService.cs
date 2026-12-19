@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Conversations;
-using RP.Rag.Infrastructure.Layas;
 using RP.Rag.Infrastructure.Tracing;
 using RP.RAG.Infrastructure.Ask;
 
@@ -15,22 +14,6 @@ namespace RP.Rag.Infrastructure.Admin;
 
 public sealed class AdminSettingsModel
 {
-    // Guardrails (Laya)
-    public double JailbreakThreshold { get; set; }
-    public double PromptInjectionThreshold { get; set; }
-    public double OutOfScopeThreshold { get; set; }
-    public double PolicyViolationThreshold { get; set; }
-    public double JailbreakWeight { get; set; }
-    public double PromptInjectionWeight { get; set; }
-    public double OutOfScopeWeight { get; set; }
-    public double PolicyViolationWeight { get; set; }
-    public int LayaRequestTimeoutSeconds { get; set; }
-    public string JailbreakInstruction { get; set; } = "";
-    public string PromptInjectionInstruction { get; set; } = "";
-    public string OutOfScopeInstruction { get; set; } = "";
-    public string RestrictedContentInstruction { get; set; } = "";
-    public string ExternalSourceInstruction { get; set; } = "";
-
     // Agent
     public bool AgentEnabled { get; set; }
     public int AgentMaxRounds { get; set; }
@@ -63,7 +46,6 @@ public sealed class AdminSettingsModel
 /// </summary>
 public sealed class AdminSettingsService(
     IConfiguration configuration,
-    IOptionsMonitor<LayaOptions> laya,
     IOptionsMonitor<AgentOptions> agent,
     IOptionsMonitor<AskOptions> ask,
     IOptionsMonitor<ConversationOptions> memory,
@@ -81,7 +63,6 @@ public sealed class AdminSettingsService(
 
     public AdminSettingsModel GetCurrent()
     {
-        var l = laya.CurrentValue;
         var a = agent.CurrentValue;
         var q = ask.CurrentValue;
         var m = memory.CurrentValue;
@@ -89,21 +70,6 @@ public sealed class AdminSettingsService(
 
         return new AdminSettingsModel
         {
-            JailbreakThreshold = l.JailbreakThreshold,
-            PromptInjectionThreshold = l.PromptInjectionThreshold,
-            OutOfScopeThreshold = l.OutOfScopeThreshold,
-            PolicyViolationThreshold = l.PolicyViolationThreshold,
-            JailbreakWeight = l.JailbreakWeight,
-            PromptInjectionWeight = l.PromptInjectionWeight,
-            OutOfScopeWeight = l.OutOfScopeWeight,
-            PolicyViolationWeight = l.PolicyViolationWeight,
-            LayaRequestTimeoutSeconds = l.RequestTimeoutSeconds,
-            JailbreakInstruction = string.IsNullOrWhiteSpace(l.JailbreakInstruction) ? LayaOptions.DefaultJailbreakInstruction : l.JailbreakInstruction,
-            PromptInjectionInstruction = string.IsNullOrWhiteSpace(l.PromptInjectionInstruction) ? LayaOptions.DefaultPromptInjectionInstruction : l.PromptInjectionInstruction,
-            OutOfScopeInstruction = string.IsNullOrWhiteSpace(l.OutOfScopeInstruction) ? LayaOptions.DefaultOutOfScopeInstruction : l.OutOfScopeInstruction,
-            RestrictedContentInstruction = string.IsNullOrWhiteSpace(l.RestrictedContentInstruction) ? LayaOptions.DefaultRestrictedContentInstruction : l.RestrictedContentInstruction,
-            ExternalSourceInstruction = string.IsNullOrWhiteSpace(l.ExternalSourceInstruction) ? LayaOptions.DefaultExternalSourceInstruction : l.ExternalSourceInstruction,
-
             AgentEnabled = a.Enabled,
             AgentMaxRounds = a.MaxRounds,
             AgentMaxToolCalls = a.MaxToolCalls,
@@ -140,24 +106,6 @@ public sealed class AdminSettingsService(
         {
             root = new JsonObject();
         }
-
-        SetSection(root, LayaOptions.SectionName, o =>
-        {
-            o["JailbreakThreshold"] = model.JailbreakThreshold;
-            o["PromptInjectionThreshold"] = model.PromptInjectionThreshold;
-            o["OutOfScopeThreshold"] = model.OutOfScopeThreshold;
-            o["PolicyViolationThreshold"] = model.PolicyViolationThreshold;
-            o["JailbreakWeight"] = model.JailbreakWeight;
-            o["PromptInjectionWeight"] = model.PromptInjectionWeight;
-            o["OutOfScopeWeight"] = model.OutOfScopeWeight;
-            o["PolicyViolationWeight"] = model.PolicyViolationWeight;
-            o["RequestTimeoutSeconds"] = model.LayaRequestTimeoutSeconds;
-            o["JailbreakInstruction"] = model.JailbreakInstruction.Trim();
-            o["PromptInjectionInstruction"] = model.PromptInjectionInstruction.Trim();
-            o["OutOfScopeInstruction"] = model.OutOfScopeInstruction.Trim();
-            o["RestrictedContentInstruction"] = model.RestrictedContentInstruction.Trim();
-            o["ExternalSourceInstruction"] = model.ExternalSourceInstruction.Trim();
-        });
 
         SetSection(root, AgentOptions.SectionName, o =>
         {
@@ -204,14 +152,6 @@ public sealed class AdminSettingsService(
 
     private static void Validate(AdminSettingsModel m)
     {
-        static void Threshold(double value, string name)
-        {
-            if (value is < 0 or > 1) throw new ArgumentException($"{name} must be between 0 and 1.");
-        }
-        static void Positive(double value, string name)
-        {
-            if (value <= 0) throw new ArgumentException($"{name} must be positive.");
-        }
         static void PositiveInt(int value, string name)
         {
             if (value <= 0) throw new ArgumentException($"{name} must be a positive integer.");
@@ -220,16 +160,6 @@ public sealed class AdminSettingsService(
         {
             if (value < 0) throw new ArgumentException($"{name} cannot be negative.");
         }
-
-        Threshold(m.JailbreakThreshold, "Jailbreak threshold");
-        Threshold(m.PromptInjectionThreshold, "Prompt-injection threshold");
-        Threshold(m.OutOfScopeThreshold, "Out-of-scope threshold");
-        Threshold(m.PolicyViolationThreshold, "Policy-violation threshold");
-        Positive(m.JailbreakWeight, "Jailbreak weight");
-        Positive(m.PromptInjectionWeight, "Prompt-injection weight");
-        Positive(m.OutOfScopeWeight, "Out-of-scope weight");
-        Positive(m.PolicyViolationWeight, "Policy-violation weight");
-        PositiveInt(m.LayaRequestTimeoutSeconds, "Laya request timeout");
 
         PositiveInt(m.AgentMaxRounds, "Agent max rounds");
         PositiveInt(m.AgentMaxToolCalls, "Agent max tool calls");
@@ -248,18 +178,6 @@ public sealed class AdminSettingsService(
 
         PositiveInt(m.TracingRecentTake, "Tracing recent take");
         if (string.IsNullOrWhiteSpace(m.TracingDirectory)) throw new ArgumentException("Tracing directory is required.");
-
-        foreach (var (value, name) in new[]
-                 {
-                     (m.JailbreakInstruction, "Jailbreak instruction"),
-                     (m.PromptInjectionInstruction, "Prompt-injection instruction"),
-                     (m.OutOfScopeInstruction, "Out-of-scope instruction"),
-                     (m.RestrictedContentInstruction, "Restricted-content instruction"),
-                     (m.ExternalSourceInstruction, "External-source instruction")
-                 })
-        {
-            if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException($"{name} is required.");
-        }
     }
 
     private static void SetSection(JsonObject root, string section, Action<JsonObject> apply)

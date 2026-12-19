@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -11,6 +10,7 @@ using RP.Rag.Application.Shopping;
 using RP.Rag.Application.Shopping.Models;
 using RP.Rag.Application.Tracing;
 using RP.Rag.Application.Tracing.Models;
+using RP.Rag.Domain.Identity;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Ask;
 using RP.RAG.Infrastructure.Ask;
@@ -66,7 +66,7 @@ public sealed class AskServiceFollowUpTests
 
         var guardrail = new Mock<IPromptGuardrail>();
         guardrail.Setup(x => x.EvaluateAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PromptGuardrailResult(true, 0, 0));
+            .ReturnsAsync(new PromptGuardrailResult(true));
 
         var userMemory = new Mock<IUserMemoryService>();
         userMemory.Setup(x => x.GetAsync("u001", It.IsAny<CancellationToken>()))
@@ -75,15 +75,20 @@ public sealed class AskServiceFollowUpTests
             .ReturnsAsync(new UserMemorySnapshot("u001", null, [], [], DateTime.UtcNow));
 
         var shopping = new Mock<IShoppingService>();
-        shopping.Setup(x => x.GetCartAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+        shopping.Setup(x => x.GetCartAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ShoppingCartDto(Guid.NewGuid(), [], 0, 0));
-        shopping.Setup(x => x.GetBookmarksAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<CancellationToken>()))
+        shopping.Setup(x => x.GetBookmarksAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+
+        var currentUser = new Mock<ICurrentUser>();
+        currentUser.SetupGet(x => x.UserId).Returns("u001");
+        currentUser.SetupGet(x => x.IsAuthenticated).Returns(true);
+        currentUser.Setup(x => x.RequireUserId()).Returns("u001");
 
         string? capturedUserPrompt = null;
         var orchestrator = new Mock<IAgentOrchestrator>();
-        orchestrator.Setup(x => x.ExecuteAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<ClaimsPrincipal, string, string, CancellationToken>((_, _, prompt, _) => capturedUserPrompt = prompt)
+        orchestrator.Setup(x => x.ExecuteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((_, prompt, _) => capturedUserPrompt = prompt)
             .ReturnsAsync(new AgentExecutionResult("Done.", "test-model", 0, Usage: new TokenUsage(10, 5, 15)));
 
         AssistantTraceRecord? capturedTrace = null;
@@ -103,13 +108,12 @@ public sealed class AskServiceFollowUpTests
             userMemory.Object,
             traces.Object,
             shopping.Object,
+            currentUser.Object,
             new PromptBuilder(),
             TestOptions.Monitor(new AskOptions()),
             NullLogger<AskService>.Instance);
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "u001")], "test");
         var response = await service.AskAsync(
-            new ClaimsPrincipal(identity),
             "add all of these to my bookmarks, then add best pair to cart for me",
             conversationId: conversationId);
 

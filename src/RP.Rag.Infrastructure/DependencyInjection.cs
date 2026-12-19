@@ -6,13 +6,14 @@ using RP.Rag.Application.Agents;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Guardrails;
 using RP.Rag.Application.Tracing;
+using RP.Rag.Domain.Repositories;
 using RP.Rag.Infrastructure.Agents;
 using RP.Rag.Infrastructure.Agents.Providers.OpenAiCompatible;
 using RP.Rag.Infrastructure.Ask;
 using RP.Rag.Infrastructure.Conversations;
 using RP.Rag.Infrastructure.Data;
+using RP.Rag.Infrastructure.Data.Repositories;
 using RP.Rag.Infrastructure.DeepSeeks;
-using RP.Rag.Infrastructure.Layas;
 using RP.Rag.Infrastructure.Ollama;
 using RP.Rag.Infrastructure.Search;
 using RP.Rag.Infrastructure.SeedData;
@@ -59,6 +60,14 @@ public static class DependencyInjection
         services.AddScoped<RpRagDbContext>(sp =>
             sp.GetRequiredService<IDbContextFactory<RpRagDbContext>>().CreateDbContext());
 
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IConversationRepository, ConversationRepository>();
+        services.AddScoped<IUserMemoryRepository, UserMemoryRepository>();
+        services.AddScoped<IAssistantTraceRepository, AssistantTraceRepository>();
+        services.AddScoped<IShoppingCartRepository, ShoppingCartRepository>();
+        services.AddScoped<IProductBookmarkRepository, ProductBookmarkRepository>();
+
         services.AddOptions<ElasticsearchOptions>()
             .BindConfiguration(ElasticsearchOptions.SectionName)
             .ValidateOnStart();
@@ -74,36 +83,7 @@ public static class DependencyInjection
         services.AddScoped<IShoppingService, ShoppingService>();
         services.AddScoped<IAgentToolExecutor, ShoppingAgentToolExecutor>();
 
-        // Laya input guardrail only
-        services.AddOptions<LayaOptions>()
-            .BindConfiguration(LayaOptions.SectionName)
-            .Validate(o => Uri.TryCreate(o.Url, UriKind.Absolute, out _), "Laya:Url must be an absolute URL.")
-            .Validate(o => o.RequestTimeoutSeconds > 0, "Laya:RequestTimeoutSeconds must be positive.")
-            .Validate(o => o.JailbreakThreshold is >= 0 and <= 1, "Laya:JailbreakThreshold must be between 0 and 1.")
-            .Validate(o => o.PromptInjectionThreshold is >= 0 and <= 1, "Laya:PromptInjectionThreshold must be between 0 and 1.")
-            .Validate(o => o.OutOfScopeThreshold is >= 0 and <= 1, "Laya:OutOfScopeThreshold must be between 0 and 1.")
-            .Validate(o => o.PolicyViolationThreshold is >= 0 and <= 1, "Laya:PolicyViolationThreshold must be between 0 and 1.")
-            .Validate(o => o.JailbreakWeight > 0, "Laya:JailbreakWeight must be positive.")
-            .Validate(o => o.PromptInjectionWeight > 0, "Laya:PromptInjectionWeight must be positive.")
-            .Validate(o => o.OutOfScopeWeight > 0, "Laya:OutOfScopeWeight must be positive.")
-            .Validate(o => o.PolicyViolationWeight > 0, "Laya:PolicyViolationWeight must be positive.")
-            .ValidateOnStart();
-
-        services.AddHttpClient(ServiceKeys.Laya, (sp, http) =>
-        {
-            var opts = sp.GetRequiredService<IOptions<LayaOptions>>().Value;
-
-            http.BaseAddress = new Uri(opts.Url.TrimEnd('/') + "/");
-            http.Timeout = TimeSpan.FromSeconds(opts.RequestTimeoutSeconds);
-
-            if (!string.IsNullOrWhiteSpace(opts.ApiKey))
-            {
-                http.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", opts.ApiKey);
-            }
-        });
-
-        services.AddScoped<IPromptGuardrail, LayaPromptGuardrail>();
+        services.AddSingleton<IPromptGuardrail, RuleBasedPromptGuardrail>();
 
 
 

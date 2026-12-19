@@ -241,7 +241,6 @@
     private long lastResponseTimeMs = 0;
     private long conversationTotalTokens = 0;
     private string? currentUserId;
-    private System.Security.Claims.ClaimsPrincipal? currentPrincipal;
     private bool isShoppingBusy;
     private bool busy;
     private bool confirmingDeleteChat;
@@ -266,7 +265,6 @@
     protected override async Task OnInitializedAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        currentPrincipal = authState.User;
         currentUserId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
         if (string.IsNullOrEmpty(currentUserId)) { isLoading = false; return; }
@@ -373,29 +371,29 @@
 
     private async Task AddProductToCart(int productId)
     {
-        if (currentPrincipal is null || isShoppingBusy) return;
+        if (string.IsNullOrEmpty(currentUserId) || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
-        try { await Shopping.AddToCartAsync(currentPrincipal, productId); shoppingMessage = "Product added to cart."; }
+        try { await Shopping.AddToCartAsync(productId); shoppingMessage = "Product added to cart."; }
         catch (Exception ex) { shoppingMessage = ex.Message; }
         finally { isShoppingBusy = false; }
     }
 
     private async Task SaveProduct(int productId)
     {
-        if (currentPrincipal is null || isShoppingBusy) return;
+        if (string.IsNullOrEmpty(currentUserId) || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
-        try { var added = await Shopping.AddBookmarkAsync(currentPrincipal, productId); shoppingMessage = added ? "Product saved to bookmarks." : "This product is already bookmarked."; }
+        try { var added = await Shopping.AddBookmarkAsync(productId); shoppingMessage = added ? "Product saved to bookmarks." : "This product is already bookmarked."; }
         catch (Exception ex) { shoppingMessage = ex.Message; }
         finally { isShoppingBusy = false; }
     }
 
     private async Task RemoveCartItem(ChatMessageDto msg, int productId)
     {
-        if (currentPrincipal is null || isShoppingBusy) return;
+        if (string.IsNullOrEmpty(currentUserId) || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
         try
         {
-            await Shopping.RemoveFromCartAsync(currentPrincipal, productId);
+            await Shopping.RemoveFromCartAsync(productId);
             await RefreshShoppingAsync(msg);
             shoppingMessage = "Item removed from cart.";
         }
@@ -405,11 +403,11 @@
 
     private async Task RemoveBookmark(ChatMessageDto msg, int productId)
     {
-        if (currentPrincipal is null || isShoppingBusy) return;
+        if (string.IsNullOrEmpty(currentUserId) || isShoppingBusy) return;
         isShoppingBusy = true; shoppingMessage = null;
         try
         {
-            await Shopping.RemoveBookmarkAsync(currentPrincipal, productId);
+            await Shopping.RemoveBookmarkAsync(productId);
             await RefreshShoppingAsync(msg);
             shoppingMessage = "Bookmark removed.";
         }
@@ -419,9 +417,9 @@
 
     private async Task RefreshShoppingAsync(ChatMessageDto msg)
     {
-        if (currentPrincipal is null) return;
-        var cart = await Shopping.GetCartAsync(currentPrincipal);
-        var bookmarks = await Shopping.GetBookmarksAsync(currentPrincipal);
+        if (string.IsNullOrEmpty(currentUserId)) return;
+        var cart = await Shopping.GetCartAsync();
+        var bookmarks = await Shopping.GetBookmarksAsync();
         msg.Shopping = new ShoppingContext(cart, bookmarks);
     }
 
@@ -450,10 +448,7 @@
 
         try
         {
-            if (currentPrincipal?.Identity?.IsAuthenticated != true)
-                throw new UnauthorizedAccessException("Authentication is required.");
-
-            var response = await AskService.AskAsync(currentPrincipal!, question, topProducts: 5, conversationId: ConversationId);
+            var response = await AskService.AskAsync(question, topProducts: 5, conversationId: ConversationId);
             lastResponseTimeMs = response.TookMs;
             conversationTotalTokens += response.TotalTokens;
 
