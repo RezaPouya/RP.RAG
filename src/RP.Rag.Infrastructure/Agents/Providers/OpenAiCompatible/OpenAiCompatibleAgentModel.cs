@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Agents;
 using RP.Rag.Application.Agents.Models;
+using RP.RAG.Application.Ask;
 
 namespace RP.Rag.Infrastructure.Agents.Providers.OpenAiCompatible;
 
@@ -95,12 +96,31 @@ public sealed class OpenAiCompatibleAgentModel(
         if (toolCalls.Count == 0 && string.IsNullOrWhiteSpace(content))
             throw new InvalidOperationException($"Provider returned neither content nor tool calls (finish_reason={finishReason ?? "unknown"}).");
 
+        TokenUsage? usage = null;
+        if (root.TryGetProperty("usage", out var usageElement) && usageElement.ValueKind == JsonValueKind.Object)
+        {
+            var promptTokens = GetInt(usageElement, "prompt_tokens");
+            var completionTokens = GetInt(usageElement, "completion_tokens");
+            var totalTokens = GetInt(usageElement, "total_tokens");
+            if (totalTokens == 0)
+                totalTokens = promptTokens + completionTokens;
+            usage = new TokenUsage(promptTokens, completionTokens, totalTokens);
+        }
+
         return new AgentResponse
         {
             Content = content,
             ToolCalls = toolCalls,
-            FinishReason = finishReason
+            FinishReason = finishReason,
+            Usage = usage
         };
+    }
+
+    private static int GetInt(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.Number)
+            return 0;
+        return value.TryGetInt32(out var number) ? number : 0;
     }
 
     private static ProviderMessage ToProviderMessage(AgentMessage message)

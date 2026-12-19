@@ -5,13 +5,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RP.Rag.Application.Agents;
 using RP.Rag.Application.Agents.Models;
+using RP.RAG.Application.Ask;
 
 namespace RP.Rag.Infrastructure.Agents;
 
 public sealed class AgentOrchestrator(
     IAgentModel model,
     IAgentToolExecutor toolExecutor,
-    IOptions<AgentOptions> options,
+    IOptionsMonitor<AgentOptions> options,
     ILogger<AgentOrchestrator> logger) : IAgentOrchestrator
 {
     public async Task<AgentExecutionResult> ExecuteAsync(
@@ -25,7 +26,7 @@ public sealed class AgentOrchestrator(
             string.IsNullOrWhiteSpace(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value))
             throw new UnauthorizedAccessException("An authenticated user is required for Agent execution.");
 
-        var settings = options.Value;
+        var settings = options.CurrentValue;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(settings.MaxExecutionSeconds));
         var ct = timeout.Token;
@@ -41,6 +42,7 @@ public sealed class AgentOrchestrator(
         var executedToolSignatures = new HashSet<string>(StringComparer.Ordinal);
         var executedCalls = 0;
         var toolExecutions = new List<AgentToolExecutionRecord>();
+        var totalUsage = TokenUsage.Empty;
 
         for (var round = 0; round <= settings.MaxRounds; round++)
         {
@@ -52,13 +54,21 @@ public sealed class AgentOrchestrator(
                 ToolChoice = "auto"
             }, ct);
 
+            if (response.Usage is not null)
+                totalUsage = TokenUsage.Add(totalUsage, response.Usage);
+
             if (!response.HasToolCalls)
             {
                 var answer = response.Content?.Trim();
                 if (string.IsNullOrWhiteSpace(answer))
                     throw new InvalidOperationException("The Agent model returned an empty final answer.");
                 messages.Add(new AgentMessage { Role = "assistant", Content = answer });
-                return new AgentExecutionResult(answer, model.ModelName, executedCalls, messages.ToList(), toolExecutions);
+
+                var usage = totalUsage.TotalTokens > 0
+                    ? totalUsage
+                    : TokenUsage.Estimate(systemPrompt + "\n" + userPrompt, answer);
+
+                return new AgentExecutionResult(answer, model.ModelName, executedCalls, messages.ToList(), toolExecutions, usage);
             }
 
             // MaxRounds limits tool-execution rounds. One additional model request is reserved

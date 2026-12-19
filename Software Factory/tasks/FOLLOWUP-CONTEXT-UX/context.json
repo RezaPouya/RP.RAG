@@ -1,0 +1,27 @@
+{
+  "task_id": "FOLLOWUP-CONTEXT-UX",
+  "read_paths": [
+    "RP.RAG.slnx",
+    "Software Factory/Rules/guardrails.md",
+    "Software Factory/Rules/procedures.md",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Application/Conversations/PromptBuilder.cs",
+    "src/RP.Rag.Infrastructure/Ask/AskService.cs",
+    "src/RP.Rag.Infrastructure/Conversations/ConversationMemoryService.cs",
+    "src/RP.Rag.Web/Components/Pages/Chat.razor",
+    "src/RP.Rag.Web/Components/Pages/Conversations.razor"
+  ],
+  "write_paths": [
+    "Software Factory/tasks/FOLLOWUP-CONTEXT-UX",
+    "Software Factory/Rules",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Application",
+    "src/RP.Rag.Infrastructure",
+    "src/RP.Rag.Web",
+    "tests/RP.Rag.Tests"
+  ],
+  "validation": [
+    "dotnet test tests/RP.Rag.Tests/RP.Rag.Tests.csproj",
+    "dotnet build src/RP.Rag.Web/RP.Rag.Web.csproj -p:OutputPath=<temp>"
+  ]
+}

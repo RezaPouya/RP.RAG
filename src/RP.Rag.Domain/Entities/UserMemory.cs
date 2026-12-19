@@ -5,6 +5,8 @@ public sealed class UserMemory
 {
     public string UserId { get; set; } = string.Empty;
     public string? Summary { get; set; }
+    public string? CustomSummary { get; set; }
+    public string? CustomInstructions { get; set; }
     public string? SemanticMemoryJson { get; set; }
     public string? EpisodicMemoryJson { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

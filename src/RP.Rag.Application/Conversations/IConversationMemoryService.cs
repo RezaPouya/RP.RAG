@@ -16,5 +16,8 @@ public interface IConversationMemoryService
         IReadOnlyList<int>? productIds = null,
         CancellationToken cancellationToken = default);
     Task DistillIfNeededAsync(Guid conversationId, CancellationToken cancellationToken = default);
+    Task<bool> DeleteMessageAsync(string userId, Guid conversationId, int sequence, CancellationToken cancellationToken = default);
+    Task ClearConversationMemoryAsync(string userId, Guid conversationId, CancellationToken cancellationToken = default);
+    Task AddTokenUsageAsync(Guid conversationId, int promptTokens, int completionTokens, int totalTokens, CancellationToken cancellationToken = default);
 }
 

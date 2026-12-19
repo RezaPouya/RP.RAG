@@ -8,6 +8,9 @@ public sealed record ConversationDetails(
     string? DistilledMemory,
     IReadOnlyList<ConversationMessageDto> Messages,
     IReadOnlyList<SemanticMemoryItem>? SemanticFacts = null,
-    IReadOnlyList<EpisodicMemoryItem>? Episodes = null);
+    IReadOnlyList<EpisodicMemoryItem>? Episodes = null,
+    long TotalTokens = 0,
+    long PromptTokens = 0,
+    long CompletionTokens = 0);
 
 

@@ -24,6 +24,12 @@ public sealed class OllamaAnswerGenerator : IAnswerGenerator
         string systemPrompt,
         string userPrompt,
         CancellationToken ct = default)
+        => (await GenerateWithUsageAsync(systemPrompt, userPrompt, ct)).Content;
+
+    public async Task<AnswerGenerationResult> GenerateWithUsageAsync(
+        string systemPrompt,
+        string userPrompt,
+        CancellationToken ct = default)
     {
         var request = new ChatRequest
         {
@@ -55,7 +61,13 @@ public sealed class OllamaAnswerGenerator : IAnswerGenerator
         if (string.IsNullOrWhiteSpace(content))
             throw new InvalidOperationException("Ollama returned an empty answer.");
 
-        return content.Trim();
+        var promptTokens = result?.PromptEvalCount ?? 0;
+        var completionTokens = result?.EvalCount ?? 0;
+        var usage = promptTokens > 0 || completionTokens > 0
+            ? new TokenUsage(promptTokens, completionTokens, promptTokens + completionTokens)
+            : TokenUsage.Estimate(systemPrompt + "\n" + userPrompt, content);
+
+        return new AnswerGenerationResult(content.Trim(), usage);
     }
 
     private sealed class ChatRequest
@@ -80,6 +92,8 @@ public sealed class OllamaAnswerGenerator : IAnswerGenerator
     private sealed class ChatResponse
     {
         [JsonPropertyName("message")] public ChatMessage? Message { get; set; }
+        [JsonPropertyName("prompt_eval_count")] public int? PromptEvalCount { get; set; }
+        [JsonPropertyName("eval_count")] public int? EvalCount { get; set; }
     }
 }
 

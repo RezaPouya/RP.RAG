@@ -8,9 +8,10 @@ using RP.Rag.Infrastructure.Data;
 
 namespace RP.Rag.Infrastructure.Conversations;
 
-public sealed class ConversationDistillationWorker(IServiceScopeFactory scopeFactory, IOptions<ConversationOptions> options, ILogger<ConversationDistillationWorker> logger) : BackgroundService
+public sealed class ConversationDistillationWorker(IServiceScopeFactory scopeFactory, IOptionsMonitor<ConversationOptions> options, ILogger<ConversationDistillationWorker> logger) : BackgroundService
 {
-    private readonly ConversationOptions _options = options.Value;
+    private readonly IOptionsMonitor<ConversationOptions> _optionsMonitor = options;
+    private ConversationOptions _options => _optionsMonitor.CurrentValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

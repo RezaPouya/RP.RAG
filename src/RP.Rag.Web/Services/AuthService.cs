@@ -23,6 +23,11 @@ public sealed class AuthService(IOptions<List<AppUser>> users)
             new(ClaimTypes.Name, user.Username)
         };
 
+        if (user.IsAdmin)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, "Admin"));
+        }
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
 

@@ -16,6 +16,10 @@ public sealed class Conversation
     /// <summary>JSON-serialized, conversation-scoped events and outcomes.</summary>
     public string? EpisodicMemoryJson { get; set; }
 
+    public long PromptTokens { get; set; }
+    public long CompletionTokens { get; set; }
+    public long TotalTokens { get; set; }
+
     public ICollection<ConversationMessage> Messages { get; set; } = new List<ConversationMessage>();
 }
 

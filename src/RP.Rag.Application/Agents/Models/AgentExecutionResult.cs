@@ -1,3 +1,5 @@
+using RP.RAG.Application.Ask;
+
 namespace RP.Rag.Application.Agents.Models;
 
 public sealed record AgentToolExecutionRecord(
@@ -12,4 +14,5 @@ public sealed record AgentExecutionResult(
     string ModelName,
     int ToolCallCount,
     IReadOnlyList<AgentMessage>? Transcript = null,
-    IReadOnlyList<AgentToolExecutionRecord>? ToolExecutions = null);
+    IReadOnlyList<AgentToolExecutionRecord>? ToolExecutions = null,
+    TokenUsage? Usage = null);

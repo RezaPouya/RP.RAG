@@ -20,4 +20,8 @@ public sealed class AssistantTrace
     public string? StepsJson { get; set; }
     public string? ToolCallsJson { get; set; }
     public string? AgentTranscriptJson { get; set; }
+    public string? GuardrailJson { get; set; }
+    public int PromptTokens { get; set; }
+    public int CompletionTokens { get; set; }
+    public int TotalTokens { get; set; }
 }

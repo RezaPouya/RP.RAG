@@ -11,12 +11,13 @@ namespace RP.Rag.Infrastructure.Tracing;
 
 public sealed class AssistantTraceService(
     IDbContextFactory<RpRagDbContext> dbFactory,
-    IOptions<TracingOptions> options,
+    IOptionsMonitor<TracingOptions> options,
     ILogger<AssistantTraceService> logger) : IAssistantTraceService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly SemaphoreSlim FileLock = new(1, 1);
-    private readonly TracingOptions _options = options.Value;
+    private readonly IOptionsMonitor<TracingOptions> _optionsMonitor = options;
+    private TracingOptions _options => _optionsMonitor.CurrentValue;
 
     public async Task<Guid> RecordAsync(AssistantTraceRecord record, CancellationToken cancellationToken = default)
     {
@@ -38,7 +39,11 @@ public sealed class AssistantTraceService(
             UserPrompt = record.UserPrompt,
             StepsJson = JsonSerializer.Serialize(record.Steps, JsonOptions),
             ToolCallsJson = JsonSerializer.Serialize(record.ToolCalls, JsonOptions),
-            AgentTranscriptJson = record.AgentTranscriptJson
+            AgentTranscriptJson = record.AgentTranscriptJson,
+            GuardrailJson = record.GuardrailJson,
+            PromptTokens = record.PromptTokens,
+            CompletionTokens = record.CompletionTokens,
+            TotalTokens = record.TotalTokens
         };
 
         try
@@ -88,7 +93,11 @@ public sealed class AssistantTraceService(
             trace.UserPrompt,
             ReadJson<TraceStep>(trace.StepsJson),
             ReadJson<TraceToolCall>(trace.ToolCallsJson),
-            trace.AgentTranscriptJson);
+            trace.AgentTranscriptJson,
+            trace.GuardrailJson,
+            trace.PromptTokens,
+            trace.CompletionTokens,
+            trace.TotalTokens);
     }
 
     public async Task<IReadOnlyList<AssistantTraceSummary>> GetRecentAsync(
@@ -118,7 +127,8 @@ public sealed class AssistantTraceService(
                 x.TookMs,
                 x.IsBlocked,
                 x.Succeeded,
-                x.StepsJson
+                x.StepsJson,
+                x.TotalTokens
             })
             .ToListAsync(cancellationToken);
 
@@ -132,7 +142,8 @@ public sealed class AssistantTraceService(
                 x.TookMs,
                 x.IsBlocked,
                 x.Succeeded,
-                ReadJson<TraceStep>(x.StepsJson).Count))
+                ReadJson<TraceStep>(x.StepsJson).Count,
+                x.TotalTokens))
             .ToList();
     }
 
@@ -165,7 +176,11 @@ public sealed class AssistantTraceService(
                 trace.UserPrompt,
                 Steps = ReadJson<TraceStep>(trace.StepsJson),
                 ToolCalls = ReadJson<TraceToolCall>(trace.ToolCallsJson),
-                trace.AgentTranscriptJson
+                trace.AgentTranscriptJson,
+                trace.GuardrailJson,
+                trace.PromptTokens,
+                trace.CompletionTokens,
+                trace.TotalTokens
             }, JsonOptions);
 
             await FileLock.WaitAsync(cancellationToken);

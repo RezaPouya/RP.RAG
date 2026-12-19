@@ -28,17 +28,41 @@
 {
     <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
 }
-else if (!HasAny)
-{
-    <div class="empty-state">
-        <div class="empty-icon">🧠</div>
-        <h3>No memory yet</h3>
-        <p>Chat with the assistant. Once a conversation has enough messages, facts and episodes are distilled into your memory automatically.</p>
-        <a class="btn btn-primary" href="/conversations">Go to conversations</a>
-    </div>
-}
 else
 {
+    <div class="memory-section mb-3 animate-in">
+        <h3>Your summary &amp; rules <span class="badge-soft">editable</span></h3>
+        <p class="muted small">Write your own memory summary and personal rules/preferences. They are sent to the assistant as untrusted continuity data and cannot override system policy.</p>
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <label class="form-label" for="customSummary">Memory summary</label>
+                <textarea id="customSummary" class="form-control" rows="4" maxlength="4000"
+                          placeholder="For example: I prefer lightweight laptops under 50,000,000 and value battery life."
+                          @bind="customSummary"></textarea>
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label" for="customInstructions">My rules</label>
+                <textarea id="customInstructions" class="form-control" rows="4" maxlength="4000"
+                          placeholder="For example: Always answer in Persian and keep comparisons short."
+                          @bind="customInstructions"></textarea>
+            </div>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+            <button class="btn btn-primary btn-sm" @onclick="SaveCustom" disabled="@busy">Save summary &amp; rules</button>
+        </div>
+    </div>
+
+    @if (!HasAny)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">🧠</div>
+            <h3>No extracted memory yet</h3>
+            <p>Chat with the assistant. Once a conversation has enough messages, facts and episodes are distilled into your memory automatically.</p>
+            <a class="btn btn-primary" href="/conversations">Go to conversations</a>
+        </div>
+    }
+    else
+    {
     <div class="memory-grid">
         <div class="memory-section animate-in">
             <h3>Facts &amp; preferences <span class="badge-soft">@snapshot.Facts.Count</span></h3>
@@ -114,6 +138,7 @@ else
     }
 
     <p class="muted small mt-3 mb-0">Last updated @snapshot.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm") · Memory is untrusted continuity data and is never evidence for product facts.</p>
+    }
 }
 
 @code {
@@ -121,8 +146,11 @@ else
     private string? userId;
     private bool busy;
     private string? message;
+    private string? customSummary;
+    private string? customInstructions;
 
-    private bool HasAny => snapshot is not null && (snapshot.Facts.Count > 0 || snapshot.Episodes.Count > 0);
+    private bool HasAny => snapshot is not null && (snapshot.Facts.Count > 0 || snapshot.Episodes.Count > 0
+        || !string.IsNullOrWhiteSpace(snapshot.CustomSummary) || !string.IsNullOrWhiteSpace(snapshot.CustomInstructions));
 
     protected override async Task OnInitializedAsync()
     {
@@ -130,6 +158,23 @@ else
         userId = state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(userId)) return;
         snapshot = await UserMemory.GetAsync(userId);
+        customSummary = snapshot.CustomSummary;
+        customInstructions = snapshot.CustomInstructions;
+    }
+
+    private async Task SaveCustom()
+    {
+        if (string.IsNullOrWhiteSpace(userId) || busy) return;
+        busy = true; message = null;
+        try
+        {
+            snapshot = await UserMemory.UpdateCustomAsync(userId, customSummary, customInstructions);
+            customSummary = snapshot.CustomSummary;
+            customInstructions = snapshot.CustomInstructions;
+            message = "Summary and rules saved.";
+        }
+        catch (Exception ex) { message = ex.Message; }
+        finally { busy = false; }
     }
 
     private async Task Refresh()
@@ -162,6 +207,8 @@ else
         {
             await UserMemory.ClearAsync(userId);
             snapshot = await UserMemory.GetAsync(userId);
+            customSummary = snapshot.CustomSummary;
+            customInstructions = snapshot.CustomInstructions;
             message = "Memory cleared.";
         }
         catch (Exception ex) { message = ex.Message; }

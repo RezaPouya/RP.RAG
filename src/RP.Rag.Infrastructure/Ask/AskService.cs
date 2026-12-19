@@ -9,6 +9,8 @@ using RP.Rag.Application.Ask.Models;
 using RP.Rag.Application.Conversations;
 using RP.Rag.Application.Conversations.Models;
 using RP.Rag.Application.Guardrails;
+using RP.Rag.Application.Shopping;
+using RP.Rag.Application.Shopping.Models;
 using RP.Rag.Application.Tracing;
 using RP.Rag.Application.Tracing.Models;
 using RP.Rag.Infrastructure.Agents;
@@ -24,13 +26,14 @@ public sealed class AskService(
     IProductCatalogService catalogService,
     IAnswerGeneratorResolver generatorResolver,
     IAgentOrchestrator agentOrchestrator,
-    IOptions<AgentOptions> agentOptions,
+    IOptionsMonitor<AgentOptions> agentOptions,
     IPromptGuardrail promptGuardrail,
     IConversationMemoryService conversationMemory,
     IUserMemoryService userMemoryService,
     IAssistantTraceService traceService,
+    IShoppingService shopping,
     PromptBuilder prompts,
-    IOptions<AskOptions> options,
+    IOptionsMonitor<AskOptions> options,
     ILogger<AskService> logger) : IAskService
 {
     private static readonly Regex UrlPattern = new(@"(https?://|www\.)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -50,8 +53,8 @@ public sealed class AskService(
         if (string.IsNullOrWhiteSpace(userId))
             throw new UnauthorizedAccessException("Authenticated user id is missing.");
 
-        var opts = options.Value;
-        var useAgent = agentOptions.Value.Enabled;
+        var opts = options.CurrentValue;
+        var useAgent = agentOptions.CurrentValue.Enabled;
         var sw = Stopwatch.StartNew();
 
         var steps = new List<TraceStep>();
@@ -69,7 +72,9 @@ public sealed class AskService(
         string? systemPrompt = null;
         string? userPrompt = null;
         string? agentTranscriptJson = null;
+        string? guardrailJson = null;
         string? modelName = null;
+        var usage = TokenUsage.Empty;
 
         try
         {
@@ -109,9 +114,26 @@ public sealed class AskService(
             AddStep("memory.loaded",
                 $"conversationId={activeConversationId}, messageCount={memory.MessageCount}, recent={memory.RecentMessages.Count}, semantic={memory.SemanticFacts?.Count ?? 0}, episodic={memory.Episodes?.Count ?? 0}");
 
-            // 2. Laya Guardrail Check
+            // 2. Laya Guardrail Check (request + response captured)
             var guardrailResult = await promptGuardrail.EvaluateAsync(question, ct);
-            AddStep("guardrail.evaluated", $"allowed={guardrailResult.IsAllowed}, reason={guardrailResult.BlockReason}");
+            guardrailJson = JsonSerializer.Serialize(new
+            {
+                request = guardrailResult.RequestPayload,
+                response = guardrailResult.ResponsePayload,
+                result = new
+                {
+                    allowed = guardrailResult.IsAllowed,
+                    blockReason = guardrailResult.BlockReason,
+                    jailbreak = guardrailResult.JailbreakProbability,
+                    promptInjection = guardrailResult.PromptInjectionProbability,
+                    outOfScope = guardrailResult.OutOfScopeProbability,
+                    restrictedContent = guardrailResult.RestrictedContentProbability,
+                    externalSource = guardrailResult.ExternalSourceProbability
+                }
+            }, JsonOptions);
+
+            AddStep("guardrail.evaluated",
+                $"allowed={guardrailResult.IsAllowed}, reason={guardrailResult.BlockReason}, jailbreak={guardrailResult.JailbreakProbability:F2}, injection={guardrailResult.PromptInjectionProbability:F2}, outOfScope={guardrailResult.OutOfScopeProbability:F2}, restricted={guardrailResult.RestrictedContentProbability:F2}, external={guardrailResult.ExternalSourceProbability:F2}");
 
             if (!guardrailResult.IsAllowed)
             {
@@ -137,7 +159,8 @@ public sealed class AskService(
                     UserPrompt: null,
                     Steps: steps,
                     ToolCalls: toolCalls,
-                    AgentTranscriptJson: null), CancellationToken.None);
+                    AgentTranscriptJson: null,
+                    GuardrailJson: guardrailJson), CancellationToken.None);
 
                 return new AskResponse
                 {
@@ -203,7 +226,8 @@ public sealed class AskService(
                     UserPrompt: null,
                     Steps: steps,
                     ToolCalls: toolCalls,
-                    AgentTranscriptJson: null), CancellationToken.None);
+                    AgentTranscriptJson: null,
+                    GuardrailJson: guardrailJson), CancellationToken.None);
 
                 return new AskResponse
                 {
@@ -218,7 +242,7 @@ public sealed class AskService(
                 };
             }
 
-            // 5. Filter Chunks & Build Prompt
+            // 5. Filter Chunks, load user memory and live shopping state, then build prompt
             var productIds = products.Select(p => p.ProductId).ToList();
             var productIdsSet = productIds.ToHashSet();
 
@@ -227,9 +251,26 @@ public sealed class AskService(
                 .ToList();
 
             var userMemory = await userMemoryService.GetAsync(userId, ct);
-            AddStep("user_memory.loaded", $"facts={userMemory.Facts.Count}, episodes={userMemory.Episodes.Count}");
+            AddStep("user_memory.loaded", $"facts={userMemory.Facts.Count}, episodes={userMemory.Episodes.Count}, customSummary={!string.IsNullOrWhiteSpace(userMemory.CustomSummary)}, customInstructions={!string.IsNullOrWhiteSpace(userMemory.CustomInstructions)}");
 
-            userPrompt = prompts.BuildUserPrompt(question, products, chunks, memory, userMemory);
+            var previousProducts = await LoadPreviousTurnProductsAsync(memory, ct);
+            AddStep("previous_products.loaded",
+                $"count={previousProducts.Count}, refs=[{string.Join(",", previousProducts.Select(p => $"{p.RefNumber}={p.ProductId}"))}]");
+
+            ShoppingContext? shoppingContext = null;
+            try
+            {
+                var cart = await shopping.GetCartAsync(user, ct);
+                var bookmarks = await shopping.GetBookmarksAsync(user, ct);
+                shoppingContext = new ShoppingContext(cart, bookmarks);
+                AddStep("shopping_context.loaded", $"cartItems={cart.Items.Count}, bookmarks={bookmarks.Count}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not load shopping context for {UserId}", userId);
+            }
+
+            userPrompt = prompts.BuildUserPrompt(question, products, chunks, memory, userMemory, shoppingContext, previousProducts);
             systemPrompt = prompts.SystemPrompt;
             AddStep("prompt.built",
                 $"systemChars={systemPrompt.Length}, userChars={userPrompt.Length}, products={products.Count}, chunks={chunks.Count}");
@@ -244,6 +285,7 @@ public sealed class AskService(
                 var execution = await agentOrchestrator.ExecuteAsync(user, prompts.SystemPrompt, userPrompt, ct);
                 raw = execution.Answer;
                 modelName = execution.ModelName;
+                usage = execution.Usage ?? TokenUsage.Empty;
 
                 if (execution.ToolExecutions is { Count: > 0 })
                 {
@@ -261,17 +303,20 @@ public sealed class AskService(
                 }
 
                 AddStep("llm.generation",
-                    $"model={execution.ModelName}, toolCalls={execution.ToolCallCount}, transcriptMessages={execution.Transcript?.Count ?? 0}");
+                    $"model={execution.ModelName}, toolCalls={execution.ToolCallCount}, transcriptMessages={execution.Transcript?.Count ?? 0}, tokens={usage.TotalTokens} (prompt={usage.PromptTokens}, completion={usage.CompletionTokens})");
 
-                logger.LogInformation("Agent completed with {ToolCalls} tool calls using model {Model}.",
-                    execution.ToolCallCount, execution.ModelName);
+                logger.LogInformation("Agent completed with {ToolCalls} tool calls using model {Model} ({Tokens} tokens).",
+                    execution.ToolCallCount, execution.ModelName, usage.TotalTokens);
             }
             else
             {
                 IAnswerGenerator generator = generatorResolver.Resolve();
-                raw = await generator.GenerateAsync(prompts.SystemPrompt, userPrompt, ct);
+                var generation = await generator.GenerateWithUsageAsync(prompts.SystemPrompt, userPrompt, ct);
+                raw = generation.Content;
+                usage = generation.Usage;
                 modelName = generator.ModelName;
-                AddStep("llm.generation", $"model={modelName}, toolCalls=0");
+                AddStep("llm.generation",
+                    $"model={modelName}, toolCalls=0, tokens={usage.TotalTokens} (prompt={usage.PromptTokens}, completion={usage.CompletionTokens})");
             }
 
             var answer = UrlPattern.Replace(raw, "").Trim();
@@ -281,7 +326,18 @@ public sealed class AskService(
                 activeConversationId, ConversationMessageRole.Assistant, answer, productIds: productIds.Count > 0 ? productIds : null, cancellationToken: ct);
             AddStep("message.assistant.persisted", $"sequence={conversationCount}");
 
-            // 8. Keep cross-conversation user memory fresh (best-effort).
+            // 8. Record token usage on the conversation
+            try
+            {
+                await conversationMemory.AddTokenUsageAsync(activeConversationId, usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens, ct);
+                AddStep("tokens.recorded", $"prompt={usage.PromptTokens}, completion={usage.CompletionTokens}, total={usage.TotalTokens}");
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not record token usage for conversation {ConversationId}", activeConversationId);
+            }
+
+            // 9. Keep cross-conversation user memory fresh (best-effort).
             try
             {
                 await userMemoryService.RefreshAsync(userId, ct);
@@ -290,6 +346,19 @@ public sealed class AskService(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not refresh user memory for {UserId}", userId);
+            }
+
+            // 10. Refresh shopping snapshot after any agent tool actions.
+            ShoppingContext? shoppingAfter = shoppingContext;
+            try
+            {
+                var cart = await shopping.GetCartAsync(user, ct);
+                var bookmarks = await shopping.GetBookmarksAsync(user, ct);
+                shoppingAfter = new ShoppingContext(cart, bookmarks);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not refresh shopping snapshot for {UserId}", userId);
             }
 
             sw.Stop();
@@ -313,11 +382,15 @@ public sealed class AskService(
                 UserPrompt: userPrompt,
                 Steps: steps,
                 ToolCalls: toolCalls,
-                AgentTranscriptJson: agentTranscriptJson), CancellationToken.None);
+                AgentTranscriptJson: agentTranscriptJson,
+                GuardrailJson: guardrailJson,
+                PromptTokens: usage.PromptTokens,
+                CompletionTokens: usage.CompletionTokens,
+                TotalTokens: usage.TotalTokens), CancellationToken.None);
 
             logger.LogInformation(
-                "Ask '{Question}': {Products} products, {Chunks} chunks, {Ms}ms, model={Model}, trace={TraceId}",
-                question, products.Count, chunks.Count, sw.ElapsedMilliseconds, modelName, traceId);
+                "Ask '{Question}': {Products} products, {Chunks} chunks, {Ms}ms, model={Model}, tokens={Tokens}, trace={TraceId}",
+                question, products.Count, chunks.Count, sw.ElapsedMilliseconds, modelName, usage.TotalTokens, traceId);
 
             return new AskResponse
             {
@@ -328,6 +401,10 @@ public sealed class AskService(
                 Model = modelName,
                 TookMs = sw.ElapsedMilliseconds,
                 TraceId = traceId,
+                PromptTokens = usage.PromptTokens,
+                CompletionTokens = usage.CompletionTokens,
+                TotalTokens = usage.TotalTokens,
+                Shopping = shoppingAfter,
                 Products = products,
                 Sources = chunks
                     .Select(c => new AskSource
@@ -361,7 +438,11 @@ public sealed class AskService(
                     UserPrompt: userPrompt,
                     Steps: steps,
                     ToolCalls: toolCalls,
-                    AgentTranscriptJson: agentTranscriptJson), CancellationToken.None);
+                    AgentTranscriptJson: agentTranscriptJson,
+                    GuardrailJson: guardrailJson,
+                    PromptTokens: usage.PromptTokens,
+                    CompletionTokens: usage.CompletionTokens,
+                    TotalTokens: usage.TotalTokens), CancellationToken.None);
             }
             catch (Exception traceEx)
             {
@@ -374,4 +455,28 @@ public sealed class AskService(
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];
+
+    private async Task<IReadOnlyList<PreviousTurnProduct>> LoadPreviousTurnProductsAsync(
+        ConversationMemory memory,
+        CancellationToken ct)
+    {
+        var lastAssistantWithProducts = memory.RecentMessages
+            .Where(m => m.Role.Equals("assistant", StringComparison.OrdinalIgnoreCase) && m.ProductIds is { Count: > 0 })
+            .OrderByDescending(m => m.Sequence)
+            .FirstOrDefault();
+
+        if (lastAssistantWithProducts?.ProductIds is not { Count: > 0 } productIds)
+            return [];
+
+        var cards = await catalogService.GetCardsAsync(productIds, onlyActive: false, ct);
+        var result = new List<PreviousTurnProduct>(productIds.Count);
+
+        for (var i = 0; i < productIds.Count; i++)
+        {
+            cards.TryGetValue(productIds[i], out var card);
+            result.Add(new PreviousTurnProduct(i + 1, productIds[i], card));
+        }
+
+        return result;
+    }
 }

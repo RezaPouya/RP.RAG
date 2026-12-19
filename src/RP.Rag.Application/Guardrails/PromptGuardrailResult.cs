@@ -10,6 +10,8 @@ public sealed record PromptGuardrailResult(
     string? BlockReason = null,
     double OutOfScopeProbability = 0,
     double RestrictedContentProbability = 0,
-    double ExternalSourceProbability = 0);
+    double ExternalSourceProbability = 0,
+    string? RequestPayload = null,
+    string? ResponsePayload = null);
 
 

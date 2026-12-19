@@ -7,6 +7,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IShoppingService Shopping
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @inject ILogger<Chat> Logger
 
 <PageTitle>Chat · RP.RAG</PageTitle>
@@ -18,22 +19,40 @@
             <h1 class="mb-0" style="font-weight:800;letter-spacing:-.03em;font-size:1.5rem">Catalog Assistant</h1>
         </div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
+            <span class="chip">@conversationTotalTokens tokens</span>
             @if (lastResponseTimeMs > 0)
             {
                 <span class="chip">@lastResponseTimeMs ms</span>
             }
             <a class="btn btn-outline-secondary btn-sm" href="/conversations">All conversations</a>
             <a class="btn btn-outline-secondary btn-sm" href="/memory">Memory</a>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="ClearMemory" disabled="@busy">Clear memory</button>
+            <button class="btn btn-sm @(confirmingDeleteChat ? "btn-danger" : "btn-outline-danger")" @onclick="DeleteChat" disabled="@busy">
+                @(confirmingDeleteChat ? "Confirm delete chat?" : "Delete chat")
+            </button>
         </div>
     </div>
+
+    @if (!string.IsNullOrWhiteSpace(notice))
+    {
+        <div class="alert alert-info py-2 d-flex justify-content-between align-items-center">
+            <span>@notice</span>
+            <button class="btn btn-sm btn-link p-0" @onclick="() => notice = null">Dismiss</button>
+        </div>
+    }
 
     <div class="chat-stream" id="chatStream">
         @if (messages.Count == 0 && !isLoading)
         {
-            <div class="empty-state" style="margin:auto;max-width:520px">
+            <div class="empty-state" style="margin:auto;max-width:560px">
                 <div class="empty-icon">💬</div>
                 <h3>Ask the catalog assistant</h3>
                 <p>Compare products, check specifications, or manage your cart and bookmarks. Every step is traced and your memory is visible.</p>
+                <div class="d-flex gap-2 flex-wrap justify-content-center">
+                    <button class="btn btn-outline-secondary btn-sm" @onclick='() => SendQuick("Show my bookmarks")' disabled="@isSending">Show my bookmarks</button>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick='() => SendQuick("Show my cart")' disabled="@isSending">Show my cart</button>
+                    <button class="btn btn-outline-secondary btn-sm" @onclick='() => SendQuick("Compare the best laptops for me")' disabled="@isSending">Compare laptops</button>
+                </div>
             </div>
         }
 
@@ -52,9 +71,26 @@
                         {
                             <span>· @msg.ElapsedTimeMs ms</span>
                         }
+                        @if (msg.Tokens > 0)
+                        {
+                            <span>· @msg.Tokens tokens</span>
+                        }
                         @if (msg.TraceId is not null)
                         {
                             <a href="/logs/@msg.TraceId" style="color:inherit;text-decoration:underline">trace</a>
+                        }
+                        @if (msg.Role == "user")
+                        {
+                            <button class="msg-action" title="Copy prompt" @onclick="() => CopyMessage(msg.Content)">Copy</button>
+                            <button class="msg-action" title="Send this prompt again" @onclick="() => RerunMessage(msg)" disabled="@isSending">Re-run</button>
+                        }
+                        else
+                        {
+                            <button class="msg-action" title="Copy answer" @onclick="() => CopyMessage(msg.Content)">Copy</button>
+                        }
+                        @if (msg.Sequence > 0)
+                        {
+                            <button class="msg-delete" title="Delete message" @onclick="() => DeleteMessage(msg)" disabled="@busy">×</button>
                         }
                     </div>
 
@@ -106,6 +142,56 @@
                                 </div>
                             </div>
                         }
+
+                        @if (msg.Shopping is not null)
+                        {
+                            <div class="msg-products">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="section-title mb-0" style="font-size:.85rem">Cart &amp; bookmarks</div>
+                                    <div class="d-flex gap-2">
+                                        <a class="chip" href="/cart">Open cart</a>
+                                        <a class="chip" href="/bookmarks">Bookmarks</a>
+                                    </div>
+                                </div>
+
+                                @if (msg.Shopping.Cart.Items.Count == 0)
+                                {
+                                    <div class="chip">Cart is empty</div>
+                                }
+                                else
+                                {
+                                    <div class="shopping-list">
+                                        @foreach (var item in msg.Shopping.Cart.Items)
+                                        {
+                                            <div class="shopping-row">
+                                                <span>@item.Name <span class="muted">× @item.Quantity</span></span>
+                                                <span class="d-flex align-items-center gap-2">
+                                                    <strong>@item.LineTotal.ToString("N0")</strong>
+                                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveCartItem(msg, item.ProductId)" disabled="@isShoppingBusy">Remove</button>
+                                                </span>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+
+                                @if (msg.Shopping.Bookmarks.Count == 0)
+                                {
+                                    <div class="chip mt-2">No bookmarks</div>
+                                }
+                                else
+                                {
+                                    <div class="shopping-list mt-2">
+                                        @foreach (var bookmark in msg.Shopping.Bookmarks)
+                                        {
+                                            <div class="shopping-row">
+                                                <span>@bookmark.Name <span class="muted">· @bookmark.Price.ToString("N0")</span></span>
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveBookmark(msg, bookmark.ProductId)" disabled="@isShoppingBusy">Remove bookmark</button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
                     }
                 </div>
             </div>
@@ -131,7 +217,7 @@
     }
 
     <div class="composer">
-        <input type="text" placeholder="Ask about products, compare options, or manage your cart..." @bind="newMessage" @onkeydown="HandleKeyDown" disabled="@isSending" />
+        <input type="text" placeholder="Ask about products, compare options, or manage your cart and bookmarks..." @bind="newMessage" @onkeydown="HandleKeyDown" disabled="@isSending" />
         <button class="btn btn-primary" @onclick="SendMessage" disabled="@isSending">
             @if (isSending)
             {
@@ -153,21 +239,28 @@
     private bool isSending = false;
     private bool isLoading = true;
     private long lastResponseTimeMs = 0;
+    private long conversationTotalTokens = 0;
     private string? currentUserId;
     private System.Security.Claims.ClaimsPrincipal? currentPrincipal;
     private bool isShoppingBusy;
+    private bool busy;
+    private bool confirmingDeleteChat;
     private string? shoppingMessage;
+    private string? notice;
 
     private sealed class ChatMessageDto
     {
         public string Role { get; set; } = "";
         public string Content { get; set; } = "";
+        public int Sequence { get; set; }
         public string? ElapsedTimeMs { get; set; }
         public string? Model { get; set; }
+        public int Tokens { get; set; }
         public Guid? TraceId { get; set; }
         public bool IsBlocked { get; set; }
         public string? BlockReason { get; set; }
         public IReadOnlyList<ProductCard>? Products { get; set; }
+        public ShoppingContext? Shopping { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -181,9 +274,10 @@
         var conversation = await ConversationService.GetAsync(currentUserId, ConversationId);
         if (conversation is not null)
         {
+            conversationTotalTokens = conversation.TotalTokens;
             foreach (var m in conversation.Messages)
             {
-                var dto = new ChatMessageDto { Role = m.Role, Content = m.Content };
+                var dto = new ChatMessageDto { Role = m.Role, Content = m.Content, Sequence = m.Sequence };
 
                 // Re-fetch product cards from PostgreSQL for history
                 if (m.ProductIds is { Count: > 0 })
@@ -208,6 +302,75 @@
         catch { /* interop is best-effort */ }
     }
 
+    private async Task DeleteMessage(ChatMessageDto msg)
+    {
+        if (string.IsNullOrEmpty(currentUserId) || msg.Sequence <= 0 || busy) return;
+        busy = true; notice = null;
+        try
+        {
+            var deleted = await ConversationService.DeleteMessageAsync(currentUserId, ConversationId, msg.Sequence);
+            if (deleted)
+            {
+                messages.Remove(msg);
+                notice = "Message deleted.";
+            }
+        }
+        catch (Exception ex) { notice = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task ClearMemory()
+    {
+        if (string.IsNullOrEmpty(currentUserId) || busy) return;
+        busy = true; notice = null;
+        try
+        {
+            await ConversationService.ClearConversationMemoryAsync(currentUserId, ConversationId);
+            notice = "Conversation memory cleared. Messages are kept.";
+        }
+        catch (Exception ex) { notice = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task DeleteChat()
+    {
+        if (string.IsNullOrEmpty(currentUserId) || busy) return;
+        if (!confirmingDeleteChat)
+        {
+            confirmingDeleteChat = true;
+            return;
+        }
+
+        busy = true; notice = null;
+        try
+        {
+            await ConversationService.DeleteAsync(currentUserId, ConversationId);
+            Nav.NavigateTo("/conversations");
+        }
+        catch (Exception ex) { notice = ex.Message; confirmingDeleteChat = false; }
+        finally { busy = false; }
+    }
+
+    private async Task CopyMessage(string text)
+    {
+        try
+        {
+            var copied = await JS.InvokeAsync<bool>("rpCopyText", text);
+            notice = copied ? "Copied to clipboard." : "Could not copy to clipboard.";
+        }
+        catch
+        {
+            notice = "Could not copy to clipboard.";
+        }
+    }
+
+    private async Task RerunMessage(ChatMessageDto msg)
+    {
+        if (isSending || string.IsNullOrWhiteSpace(msg.Content)) return;
+        newMessage = msg.Content;
+        await SendMessage();
+    }
+
     private async Task AddProductToCart(int productId)
     {
         if (currentPrincipal is null || isShoppingBusy) return;
@@ -226,9 +389,51 @@
         finally { isShoppingBusy = false; }
     }
 
+    private async Task RemoveCartItem(ChatMessageDto msg, int productId)
+    {
+        if (currentPrincipal is null || isShoppingBusy) return;
+        isShoppingBusy = true; shoppingMessage = null;
+        try
+        {
+            await Shopping.RemoveFromCartAsync(currentPrincipal, productId);
+            await RefreshShoppingAsync(msg);
+            shoppingMessage = "Item removed from cart.";
+        }
+        catch (Exception ex) { shoppingMessage = ex.Message; }
+        finally { isShoppingBusy = false; }
+    }
+
+    private async Task RemoveBookmark(ChatMessageDto msg, int productId)
+    {
+        if (currentPrincipal is null || isShoppingBusy) return;
+        isShoppingBusy = true; shoppingMessage = null;
+        try
+        {
+            await Shopping.RemoveBookmarkAsync(currentPrincipal, productId);
+            await RefreshShoppingAsync(msg);
+            shoppingMessage = "Bookmark removed.";
+        }
+        catch (Exception ex) { shoppingMessage = ex.Message; }
+        finally { isShoppingBusy = false; }
+    }
+
+    private async Task RefreshShoppingAsync(ChatMessageDto msg)
+    {
+        if (currentPrincipal is null) return;
+        var cart = await Shopping.GetCartAsync(currentPrincipal);
+        var bookmarks = await Shopping.GetBookmarksAsync(currentPrincipal);
+        msg.Shopping = new ShoppingContext(cart, bookmarks);
+    }
+
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !e.ShiftKey && !isSending) await SendMessage();
+    }
+
+    private async Task SendQuick(string text)
+    {
+        newMessage = text;
+        await SendMessage();
     }
 
     private async Task SendMessage()
@@ -238,7 +443,8 @@
         isSending = true;
         var question = newMessage;
         newMessage = "";
-        messages.Add(new ChatMessageDto { Role = "user", Content = question });
+        var userMessage = new ChatMessageDto { Role = "user", Content = question };
+        messages.Add(userMessage);
         StateHasChanged();
         await ScrollToBottomAsync();
 
@@ -249,17 +455,23 @@
 
             var response = await AskService.AskAsync(currentPrincipal!, question, topProducts: 5, conversationId: ConversationId);
             lastResponseTimeMs = response.TookMs;
+            conversationTotalTokens += response.TotalTokens;
+
+            userMessage.Sequence = response.ConversationCount > 0 ? response.ConversationCount - 1 : 0;
 
             messages.Add(new ChatMessageDto
             {
                 Role = "assistant",
                 Content = response.Answer,
+                Sequence = response.ConversationCount,
                 ElapsedTimeMs = response.TookMs.ToString(),
                 Model = response.Model,
+                Tokens = response.TotalTokens,
                 TraceId = response.TraceId,
                 IsBlocked = response.IsBlocked,
                 BlockReason = response.BlockReason,
-                Products = response.Products
+                Products = response.Products,
+                Shopping = response.Shopping
             });
         }
         catch (Exception ex)

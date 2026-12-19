@@ -42,6 +42,7 @@
                     <span class="trace-question">@trace.Question</span>
                     <span class="trace-meta">@trace.StepCount steps</span>
                     <span class="trace-meta">@trace.TookMs ms</span>
+                    <span class="trace-meta">@trace.TotalTokens tok</span>
                     <span class="trace-meta">@(trace.Model ?? "—")</span>
                     <span class="trace-meta">@trace.CreatedAt.ToLocalTime().ToString("MM/dd HH:mm:ss")</span>
                 </a>
@@ -64,6 +65,7 @@ else
                     @(detail.Succeeded ? (detail.IsBlocked ? "Blocked" : "Succeeded") : "Failed")
                 </span>
                 <span class="chip">@detail.TookMs ms</span>
+                <span class="chip">@detail.TotalTokens tokens (prompt @detail.PromptTokens / completion @detail.CompletionTokens)</span>
                 <span class="chip">@(detail.Model ?? "no model")</span>
                 <span class="chip">@detail.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</span>
                 @if (detail.ConversationId is not null)
@@ -160,6 +162,17 @@ else
                 </details>
             }
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(detail.GuardrailJson))
+        {
+            <div class="memory-section">
+                <h3>Laya guardrail exchange</h3>
+                <details>
+                    <summary class="section-title" style="cursor:pointer">Request, response, and decision (JSON)</summary>
+                    <pre class="code-block">@detail.GuardrailJson</pre>
+                </details>
+            </div>
+        }
 
         @if (!string.IsNullOrWhiteSpace(detail.AgentTranscriptJson))
         {

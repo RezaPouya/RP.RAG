@@ -10,7 +10,7 @@
     <div>
         <span class="eyebrow">Your history</span>
         <h1>Conversations</h1>
-        <p>Every conversation keeps its messages, distilled memory, and full request traces.</p>
+        <p>Every conversation keeps its messages, distilled memory, token usage, and full request traces.</p>
     </div>
     <button class="btn btn-primary" @onclick="CreateNew">+ New conversation</button>
 </div>
@@ -33,20 +33,43 @@ else
     <div class="conv-grid">
         @foreach (var conv in conversations)
         {
-            <a href="/chat/@conv.ConversationId" class="conv-card animate-in">
+            <div class="conv-card animate-in" @onclick='() => Nav.NavigateTo($"/chat/{conv.ConversationId}")'>
                 <div class="conv-title">
                     <span>@Title(conv)</span>
                     <span class="badge-soft neutral">@conv.MessageCount msgs</span>
                 </div>
                 <div class="conv-excerpt">@Preview(conv)</div>
-                <div class="conv-meta d-flex justify-content-between align-items-center">
-                    <span>@conv.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
-                    @if ((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0) > 0)
-                    {
-                        <span class="badge-soft">@((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0)) memory</span>
-                    }
+                <div class="conv-foot">
+                    <span class="conv-meta">@conv.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                    <span class="d-flex gap-1 align-items-center">
+                        <span class="chip">@conv.TotalTokens tokens</span>
+                        @if ((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0) > 0)
+                        {
+                            <span class="badge-soft">@((conv.SemanticFacts?.Count ?? 0) + (conv.Episodes?.Count ?? 0)) memory</span>
+                        }
+                        <button class="conv-delete @(confirmingDeleteId == conv.ConversationId ? "confirming" : "")"
+                                title="@(confirmingDeleteId == conv.ConversationId ? "Click again to delete" : "Delete conversation")"
+                                aria-label="Delete conversation"
+                                @onclick:stopPropagation="true"
+                                @onclick="() => DeleteConversation(conv)">
+                            @if (confirmingDeleteId == conv.ConversationId)
+                            {
+                                <span>Confirm?</span>
+                            }
+                            else
+                            {
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 6h18" />
+                                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    <path d="M10 11v6" />
+                                    <path d="M14 11v6" />
+                                </svg>
+                            }
+                        </button>
+                    </span>
                 </div>
-            </a>
+            </div>
         }
     </div>
 }
@@ -54,19 +77,35 @@ else
 @code {
     private List<ConversationDetails> conversations = new();
     private bool isLoading = true;
+    private Guid? confirmingDeleteId;
+    private string? userId;
 
     protected override async Task OnInitializedAsync()
     {
-        var userId = await GetUserIdAsync();
+        userId = await GetUserIdAsync();
         conversations = await ConversationService.GetByUserAsync(userId);
         isLoading = false;
     }
 
     private async Task CreateNew()
     {
-        var userId = await GetUserIdAsync();
-        var conversation = await ConversationService.CreateAsync(userId);
+        var id = await GetUserIdAsync();
+        var conversation = await ConversationService.CreateAsync(id);
         Nav.NavigateTo($"/chat/{conversation.ConversationId}");
+    }
+
+    private async Task DeleteConversation(ConversationDetails conv)
+    {
+        if (confirmingDeleteId != conv.ConversationId)
+        {
+            confirmingDeleteId = conv.ConversationId;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(userId)) return;
+        await ConversationService.DeleteAsync(userId, conv.ConversationId);
+        conversations.Remove(conv);
+        confirmingDeleteId = null;
     }
 
     private async Task<string> GetUserIdAsync()

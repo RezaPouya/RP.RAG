@@ -81,9 +81,11 @@ public static class DependencyInjection
             .Validate(o => o.RequestTimeoutSeconds > 0, "Laya:RequestTimeoutSeconds must be positive.")
             .Validate(o => o.JailbreakThreshold is >= 0 and <= 1, "Laya:JailbreakThreshold must be between 0 and 1.")
             .Validate(o => o.PromptInjectionThreshold is >= 0 and <= 1, "Laya:PromptInjectionThreshold must be between 0 and 1.")
+            .Validate(o => o.OutOfScopeThreshold is >= 0 and <= 1, "Laya:OutOfScopeThreshold must be between 0 and 1.")
             .Validate(o => o.PolicyViolationThreshold is >= 0 and <= 1, "Laya:PolicyViolationThreshold must be between 0 and 1.")
             .Validate(o => o.JailbreakWeight > 0, "Laya:JailbreakWeight must be positive.")
             .Validate(o => o.PromptInjectionWeight > 0, "Laya:PromptInjectionWeight must be positive.")
+            .Validate(o => o.OutOfScopeWeight > 0, "Laya:OutOfScopeWeight must be positive.")
             .Validate(o => o.PolicyViolationWeight > 0, "Laya:PolicyViolationWeight must be positive.")
             .ValidateOnStart();
 

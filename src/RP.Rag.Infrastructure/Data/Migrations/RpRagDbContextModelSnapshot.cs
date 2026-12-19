@@ -39,6 +39,9 @@ namespace RP.Rag.Infrastructure.Data.Migrations
                     b.Property<string>("BlockReason")
                         .HasColumnType("text");
 
+                    b.Property<int>("CompletionTokens")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("ConversationId")
                         .HasColumnType("uuid");
 
@@ -48,12 +51,18 @@ namespace RP.Rag.Infrastructure.Data.Migrations
                     b.Property<string>("Error")
                         .HasColumnType("text");
 
+                    b.Property<string>("GuardrailJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<bool>("IsBlocked")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Model")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("PromptTokens")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Question")
                         .IsRequired()
@@ -73,6 +82,9 @@ namespace RP.Rag.Infrastructure.Data.Migrations
 
                     b.Property<string>("ToolCallsJson")
                         .HasColumnType("jsonb");
+
+                    b.Property<int>("TotalTokens")
+                        .HasColumnType("integer");
 
                     b.Property<string>("UserId")
                         .IsRequired()
@@ -97,6 +109,9 @@ namespace RP.Rag.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long>("CompletionTokens")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -112,8 +127,14 @@ namespace RP.Rag.Infrastructure.Data.Migrations
                     b.Property<int>("MessageCount")
                         .HasColumnType("integer");
 
+                    b.Property<long>("PromptTokens")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SemanticMemoryJson")
                         .HasColumnType("jsonb");
+
+                    b.Property<long>("TotalTokens")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -552,6 +573,12 @@ namespace RP.Rag.Infrastructure.Data.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomInstructions")
+                        .HasColumnType("text");
+
+                    b.Property<string>("CustomSummary")
+                        .HasColumnType("text");
 
                     b.Property<string>("EpisodicMemoryJson")
                         .HasColumnType("jsonb");

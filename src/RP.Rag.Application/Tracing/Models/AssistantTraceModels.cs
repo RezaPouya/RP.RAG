@@ -24,7 +24,8 @@ public sealed record AssistantTraceSummary(
     long TookMs,
     bool IsBlocked,
     bool Succeeded,
-    int StepCount);
+    int StepCount,
+    int TotalTokens = 0);
 
 public sealed record AssistantTraceDetails(
     Guid Id,
@@ -43,7 +44,11 @@ public sealed record AssistantTraceDetails(
     string? UserPrompt,
     IReadOnlyList<TraceStep> Steps,
     IReadOnlyList<TraceToolCall> ToolCalls,
-    string? AgentTranscriptJson);
+    string? AgentTranscriptJson,
+    string? GuardrailJson = null,
+    int PromptTokens = 0,
+    int CompletionTokens = 0,
+    int TotalTokens = 0);
 
 public sealed record AssistantTraceRecord(
     string UserId,
@@ -60,4 +65,8 @@ public sealed record AssistantTraceRecord(
     string? UserPrompt,
     IReadOnlyList<TraceStep> Steps,
     IReadOnlyList<TraceToolCall> ToolCalls,
-    string? AgentTranscriptJson);
+    string? AgentTranscriptJson,
+    string? GuardrailJson = null,
+    int PromptTokens = 0,
+    int CompletionTokens = 0,
+    int TotalTokens = 0);

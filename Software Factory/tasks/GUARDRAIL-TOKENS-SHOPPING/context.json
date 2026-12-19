@@ -1,0 +1,28 @@
+{
+  "task_id": "GUARDRAIL-TOKENS-SHOPPING",
+  "read_paths": [
+    "RP.RAG.slnx",
+    "Software Factory/Rules/guardrails.md",
+    "Software Factory/Rules/procedures.md",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Application/Conversations/PromptBuilder.cs",
+    "src/RP.Rag.Infrastructure/Ask/AskService.cs",
+    "src/RP.Rag.Infrastructure/Layas/LayaPromptGuardrail.cs",
+    "src/RP.Rag.Infrastructure/Agents/AgentOrchestrator.cs",
+    "src/RP.Rag.Web/Components/Pages/Chat.razor"
+  ],
+  "write_paths": [
+    "Software Factory/tasks/GUARDRAIL-TOKENS-SHOPPING",
+    "Software Factory/Rules",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Domain",
+    "src/RP.Rag.Application",
+    "src/RP.Rag.Infrastructure",
+    "src/RP.Rag.Web",
+    "tests/RP.Rag.Tests"
+  ],
+  "validation": [
+    "dotnet build RP.RAG.slnx --nologo",
+    "dotnet test RP.RAG.slnx --no-build --nologo"
+  ]
+}

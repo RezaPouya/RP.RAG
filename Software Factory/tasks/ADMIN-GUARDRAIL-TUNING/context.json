@@ -1,0 +1,26 @@
+{
+  "task_id": "ADMIN-GUARDRAIL-TUNING",
+  "read_paths": [
+    "RP.RAG.slnx",
+    "Software Factory/Rules/guardrails.md",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Infrastructure/Layas/LayaOptions.cs",
+    "src/RP.Rag.Infrastructure/Layas/LayaPromptGuardrail.cs",
+    "src/RP.Rag.Web/Program.cs",
+    "src/RP.Rag.Web/Services/AuthService.cs",
+    "src/RP.Rag.Web/appsettings.json"
+  ],
+  "write_paths": [
+    "Software Factory/tasks/ADMIN-GUARDRAIL-TUNING",
+    "Software Factory/Rules",
+    "Software Factory/DECISION-LOG.md",
+    "src/RP.Rag.Application",
+    "src/RP.Rag.Infrastructure",
+    "src/RP.Rag.Web",
+    "tests/RP.Rag.Tests"
+  ],
+  "validation": [
+    "dotnet build RP.RAG.slnx",
+    "dotnet test RP.RAG.slnx --no-build"
+  ]
+}

@@ -20,4 +20,6 @@ public sealed record UserMemorySnapshot(
     string? Summary,
     IReadOnlyList<UserMemoryFact> Facts,
     IReadOnlyList<UserMemoryEpisode> Episodes,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    string? CustomSummary = null,
+    string? CustomInstructions = null);

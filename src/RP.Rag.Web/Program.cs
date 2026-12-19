@@ -6,6 +6,7 @@ using RP.Rag.Infrastructure.Data;
 using RP.Rag.Web.Components;
 using RP.Rag.Web.Middleware;
 using RP.Rag.Web.Services;
+using RP.Rag.Infrastructure.Admin;
 using RP.RAG.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,6 +33,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<AdminSettingsService>();
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthenticationStateProvider>();
 builder.Services.AddCascadingAuthenticationState();
 

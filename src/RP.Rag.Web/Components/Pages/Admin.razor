@@ -1,0 +1,298 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@using RP.Rag.Infrastructure.Admin
+@inject AdminSettingsService Settings
+@inject RP.Rag.Application.Guardrails.IPromptGuardrail Guardrail
+@inject ILogger<Admin> Logger
+
+<PageTitle>Admin · Settings</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">Administration</span>
+        <h1>Guardrails &amp; Settings</h1>
+        <p>Tune the Laya guardrail thresholds, instructions, and pipeline settings. Saving writes the settings file and reloads configuration immediately.</p>
+    </div>
+    <span class="chip" title="Settings file">@Settings.SettingsFilePath</span>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(notice))
+{
+    <div class="alert alert-success d-flex justify-content-between align-items-center">
+        <span>@notice</span>
+        <button class="btn btn-sm btn-link p-0" @onclick="() => notice = null">Dismiss</button>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="alert alert-danger">
+        <strong>Could not save:</strong> @error
+    </div>
+}
+
+@if (model is null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else
+{
+    <div class="memory-section mb-3 animate-in">
+        <h3>Guardrails (Laya)</h3>
+        <p class="muted small">Thresholds are compared against the weighted probability (raw probability × weight, capped at 1.0). Out-of-scope has its own threshold so you can tune scope without loosening content checks.</p>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label" for="jbThreshold">Jailbreak threshold</label>
+                <input id="jbThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.JailbreakThreshold" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="piThreshold">Prompt-injection threshold</label>
+                <input id="piThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.PromptInjectionThreshold" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="oosThreshold">Out-of-scope threshold</label>
+                <input id="oosThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.OutOfScopeThreshold" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="pvThreshold">Policy-violation threshold</label>
+                <input id="pvThreshold" type="number" step="0.01" min="0" max="1" class="form-control" @bind="model.PolicyViolationThreshold" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="jbWeight">Jailbreak weight</label>
+                <input id="jbWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.JailbreakWeight" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="piWeight">Prompt-injection weight</label>
+                <input id="piWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.PromptInjectionWeight" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="oosWeight">Out-of-scope weight</label>
+                <input id="oosWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.OutOfScopeWeight" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="pvWeight">Policy-violation weight</label>
+                <input id="pvWeight" type="number" step="0.05" min="0.01" class="form-control" @bind="model.PolicyViolationWeight" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="layaTimeout">Laya timeout (seconds)</label>
+                <input id="layaTimeout" type="number" step="1" min="1" class="form-control" @bind="model.LayaRequestTimeoutSeconds" />
+            </div>
+        </div>
+
+        <h3 class="mt-4">Guardrail instructions</h3>
+        <p class="muted small">These are the exact yes/no questions sent to Laya. Keep them short and explicit; the wording strongly affects the small model's accuracy.</p>
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <label class="form-label" for="jbInstr">Jailbreak instruction</label>
+                <textarea id="jbInstr" class="form-control" rows="3" @bind="model.JailbreakInstruction"></textarea>
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label" for="piInstr">Prompt-injection instruction</label>
+                <textarea id="piInstr" class="form-control" rows="3" @bind="model.PromptInjectionInstruction"></textarea>
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label" for="oosInstr">Out-of-scope instruction</label>
+                <textarea id="oosInstr" class="form-control" rows="3" @bind="model.OutOfScopeInstruction"></textarea>
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label" for="rcInstr">Restricted-content instruction</label>
+                <textarea id="rcInstr" class="form-control" rows="3" @bind="model.RestrictedContentInstruction"></textarea>
+            </div>
+            <div class="col-lg-6">
+                <label class="form-label" for="esInstr">External-source instruction</label>
+                <textarea id="esInstr" class="form-control" rows="3" @bind="model.ExternalSourceInstruction"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <div class="memory-section h-100">
+                <h3>Agent</h3>
+                <div class="form-check mb-2">
+                    <input id="agentEnabled" class="form-check-input" type="checkbox" @bind="model.AgentEnabled" />
+                    <label class="form-check-label" for="agentEnabled">Agent mode enabled</label>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label" for="agentRounds">Max rounds</label>
+                        <input id="agentRounds" type="number" min="1" class="form-control" @bind="model.AgentMaxRounds" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="agentToolCalls">Max tool calls</label>
+                        <input id="agentToolCalls" type="number" min="1" class="form-control" @bind="model.AgentMaxToolCalls" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="agentSeconds">Max execution seconds</label>
+                        <input id="agentSeconds" type="number" min="1" class="form-control" @bind="model.AgentMaxExecutionSeconds" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="agentResultChars">Max tool result characters</label>
+                        <input id="agentResultChars" type="number" min="100" class="form-control" @bind="model.AgentMaxToolResultCharacters" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="memory-section h-100">
+                <h3>Ask &amp; retrieval</h3>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label" for="askTop">Top products</label>
+                        <input id="askTop" type="number" min="1" class="form-control" @bind="model.AskTopProducts" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="askChunks">Chunks per product</label>
+                        <input id="askChunks" type="number" min="1" class="form-control" @bind="model.AskChunksPerProduct" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="askMaxLen">Max question length</label>
+                        <input id="askMaxLen" type="number" min="1" class="form-control" @bind="model.AskMaxQuestionLength" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="memory-section h-100">
+                <h3>Conversation memory</h3>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label" for="memRecent">Recent messages</label>
+                        <input id="memRecent" type="number" min="1" class="form-control" @bind="model.MemoryRecentMessages" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="memDistill">Distill after messages</label>
+                        <input id="memDistill" type="number" min="0" class="form-control" @bind="model.MemoryDistillAfterMessageCount" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="memChars">Max distilled characters</label>
+                        <input id="memChars" type="number" min="1" class="form-control" @bind="model.MemoryMaxDistilledMemoryCharacters" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="memFacts">Max semantic facts</label>
+                        <input id="memFacts" type="number" min="1" class="form-control" @bind="model.MemoryMaxSemanticFacts" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="memEpisodes">Max episodes</label>
+                        <input id="memEpisodes" type="number" min="1" class="form-control" @bind="model.MemoryMaxEpisodes" />
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="memory-section h-100">
+                <h3>Tracing</h3>
+                <div class="form-check mb-2">
+                    <input id="traceFile" class="form-check-input" type="checkbox" @bind="model.TracingFileEnabled" />
+                    <label class="form-check-label" for="traceFile">Write JSONL trace files</label>
+                </div>
+                <div class="row g-3">
+                    <div class="col-8">
+                        <label class="form-label" for="traceDir">Trace directory</label>
+                        <input id="traceDir" type="text" class="form-control" @bind="model.TracingDirectory" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label" for="traceTake">Recent take</label>
+                        <input id="traceTake" type="number" min="1" class="form-control" @bind="model.TracingRecentTake" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+        <button class="btn btn-primary" @onclick="Save" disabled="@busy">@(busy ? "Saving..." : "Save settings")</button>
+        <button class="btn btn-outline-secondary" @onclick="Reload" disabled="@busy">Reload from file</button>
+    </div>
+
+    <div class="memory-section mb-4">
+        <h3>Test guardrail</h3>
+        <p class="muted small">Send a prompt through the live Laya guardrail with the current settings to check the decision and probabilities before saving.</p>
+        <div class="d-flex gap-2 flex-wrap">
+            <input type="text" class="form-control" style="flex:1 1 320px" placeholder="e.g. Show my bookmarks" @bind="testPrompt" />
+            <button class="btn btn-primary" @onclick="TestGuardrail" disabled="@testing">@(testing ? "Testing..." : "Test")</button>
+        </div>
+        @if (testResult is not null)
+        {
+            <div class="mt-3">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    @if (testResult.IsAllowed)
+                    {
+                        <span class="badge-soft success">Allowed</span>
+                    }
+                    else
+                    {
+                        <span class="badge-soft danger">Blocked</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(testResult.BlockReason))
+                    {
+                        <span class="muted small">@testResult.BlockReason</span>
+                    }
+                </div>
+                <div class="kv">
+                    <dt>Jailbreak</dt><dd>@testResult.JailbreakProbability.ToString("F4")</dd>
+                    <dt>Prompt injection</dt><dd>@testResult.PromptInjectionProbability.ToString("F4")</dd>
+                    <dt>Out of scope</dt><dd>@testResult.OutOfScopeProbability.ToString("F4")</dd>
+                    <dt>Restricted content</dt><dd>@testResult.RestrictedContentProbability.ToString("F4")</dd>
+                    <dt>External source</dt><dd>@testResult.ExternalSourceProbability.ToString("F4")</dd>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private AdminSettingsModel? model;
+    private string? notice;
+    private string? error;
+    private bool busy;
+    private string testPrompt = "Show my bookmarks";
+    private bool testing;
+    private RP.Rag.Application.Guardrails.PromptGuardrailResult? testResult;
+
+    protected override void OnInitialized()
+    {
+        model = Settings.GetCurrent();
+    }
+
+    private void Reload()
+    {
+        model = Settings.GetCurrent();
+        notice = "Reloaded settings from the current configuration.";
+        error = null;
+    }
+
+    private async Task Save()
+    {
+        if (model is null || busy) return;
+        busy = true; notice = null; error = null;
+        try
+        {
+            model = await Settings.SaveAsync(model);
+            notice = "Settings saved and applied. Configuration reloaded.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Admin settings save failed.");
+            error = ex.Message;
+        }
+        finally { busy = false; }
+    }
+
+    private async Task TestGuardrail()
+    {
+        if (string.IsNullOrWhiteSpace(testPrompt) || testing) return;
+        testing = true; error = null;
+        try
+        {
+            testResult = await Guardrail.EvaluateAsync(testPrompt);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Guardrail test failed.");
+            error = ex.Message;
+            testResult = null;
+        }
+        finally { testing = false; }
+    }
+}

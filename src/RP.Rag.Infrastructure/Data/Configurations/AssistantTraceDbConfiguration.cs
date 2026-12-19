@@ -19,6 +19,7 @@ internal sealed class AssistantTraceDbConfiguration : IEntityTypeConfiguration<A
         entity.Property(x => x.StepsJson).HasColumnType("jsonb");
         entity.Property(x => x.ToolCallsJson).HasColumnType("jsonb");
         entity.Property(x => x.AgentTranscriptJson).HasColumnType("jsonb");
+        entity.Property(x => x.GuardrailJson).HasColumnType("jsonb");
         entity.HasIndex(x => new { x.UserId, x.CreatedAt });
         entity.HasIndex(x => new { x.ConversationId, x.CreatedAt });
     }

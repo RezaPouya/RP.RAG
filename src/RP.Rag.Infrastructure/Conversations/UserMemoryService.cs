@@ -15,11 +15,12 @@ namespace RP.Rag.Infrastructure.Conversations;
 /// </summary>
 public sealed class UserMemoryService(
     IDbContextFactory<RpRagDbContext> dbFactory,
-    IOptions<ConversationOptions> options,
+    IOptionsMonitor<ConversationOptions> options,
     ILogger<UserMemoryService> logger) : IUserMemoryService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly ConversationOptions _options = options.Value;
+    private readonly IOptionsMonitor<ConversationOptions> _optionsMonitor = options;
+    private ConversationOptions _options => _optionsMonitor.CurrentValue;
 
     public async Task<UserMemorySnapshot> GetAsync(string userId, CancellationToken cancellationToken = default)
     {
@@ -29,14 +30,16 @@ public sealed class UserMemoryService(
             .SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
 
         if (row is null)
-            return new UserMemorySnapshot(userId, null, [], [], default);
+            return new UserMemorySnapshot(userId, null, [], [], default, null, null);
 
         return new UserMemorySnapshot(
             row.UserId,
             row.Summary,
             ReadJson<UserMemoryFact>(row.SemanticMemoryJson),
             ReadJson<UserMemoryEpisode>(row.EpisodicMemoryJson),
-            row.UpdatedAt);
+            row.UpdatedAt,
+            row.CustomSummary,
+            row.CustomInstructions);
     }
 
     public async Task<UserMemorySnapshot> RefreshAsync(string userId, CancellationToken cancellationToken = default)
@@ -125,7 +128,38 @@ public sealed class UserMemoryService(
             "Refreshed user memory for {UserId}: {Facts} facts, {Episodes} episodes.",
             userId, boundedFacts.Count, boundedEpisodes.Count);
 
-        return new UserMemorySnapshot(userId, summary, boundedFacts, boundedEpisodes, now);
+        return new UserMemorySnapshot(userId, summary, boundedFacts, boundedEpisodes, now, row.CustomSummary, row.CustomInstructions);
+    }
+
+    public async Task<UserMemorySnapshot> UpdateCustomAsync(
+        string userId,
+        string? customSummary,
+        string? customInstructions,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var row = await db.UserMemories.SingleOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        if (row is null)
+        {
+            row = new UserMemory { UserId = userId, CreatedAt = now };
+            db.UserMemories.Add(row);
+        }
+
+        row.CustomSummary = Normalize(customSummary);
+        row.CustomInstructions = Normalize(customInstructions);
+        row.UpdatedAt = now;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new UserMemorySnapshot(
+            row.UserId,
+            row.Summary,
+            ReadJson<UserMemoryFact>(row.SemanticMemoryJson),
+            ReadJson<UserMemoryEpisode>(row.EpisodicMemoryJson),
+            row.UpdatedAt,
+            row.CustomSummary,
+            row.CustomInstructions);
     }
 
     public async Task ClearAsync(string userId, CancellationToken cancellationToken = default)
@@ -182,5 +216,13 @@ public sealed class UserMemoryService(
         {
             return [];
         }
+    }
+
+    private static string? Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        var trimmed = value.Trim();
+        return trimmed.Length > 4000 ? trimmed[..4000] : trimmed;
     }
 }
